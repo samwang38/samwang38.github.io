@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="我的班表">
 <meta name="referrer" content="no-referrer">
+<meta name="elis-sonnet-endpoint" id="sonnetEndpoint" content="https://elis-schedule-sonnet.samwang775.workers.dev/api/sonnet">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-192.png">
 <title>班表 → 行事曆</title>
@@ -117,6 +118,7 @@ input[type=text], input[type=password], input[type=time], select {
 input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
 input[type=text]::placeholder { color: var(--text-muted); font-family: var(--mono); }
 .form-row { display: grid; gap: 12px; margin-bottom: 14px; }
+.form-row[hidden] { display: none; }
 .form-row.cols-2 { grid-template-columns: 1fr 1fr; }
 .form-row.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
 @media(max-width:500px){ .form-row.cols-2,.form-row.cols-3{grid-template-columns:1fr} }
@@ -360,7 +362,7 @@ textarea { width:100%; padding:12px; background:var(--panel); color:var(--text);
 <body>
 
 <header>
-  <div class="brand"><div class="brand-dot"></div>班表 → 行事曆</div>
+  <div class="brand"><div class="brand-dot"></div>班表 → 行事曆 <span class="ver-badge">v1.2.1</span></div>
   <div class="step-nav">
     <div class="step-dot active" id="nav1"><div class="num">1</div><span class="step-label">上傳</span></div>
     <div class="step-connector"></div>
@@ -378,7 +380,7 @@ textarea { width:100%; padding:12px; background:var(--panel); color:var(--text);
   <div class="eyebrow">YOUR MONTH, AT A GLANCE</div>
   <h2>這個月，怎麼上班？</h2>
   <p class="sub">選一張班表，核對後就能同步到行事曆。</p>
-  <div class="profile-bar"><span id="profileSummary">先設定姓名與 Gemini 金鑰，之後只需選圖。</span><button class="text-button" onclick="openPersonalSettings()">編輯設定</button></div>
+  <div class="profile-bar"><span id="profileSummary">先設定在班表上的姓名。</span><button class="text-button" onclick="openPersonalSettings()">編輯設定</button></div>
   <div class="notice hidden" id="shortcutArrival" role="status"><strong>已從分享捷徑開啟。</strong>點下方「匯入捷徑班表」，允許貼上即可接收圖片。</div>
 
   <div id="restoreBanner" class="notice hidden" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
@@ -415,7 +417,7 @@ textarea { width:100%; padding:12px; background:var(--panel); color:var(--text);
 
   <details class="card personal-settings" id="personalSettings" open>
     <summary>個人設定 <span>只需設定一次</span></summary>
-  <div>
+  <div id="geminiSettings">
     <div class="card-title">Gemini API 金鑰</div>
     <div class="form-row">
       <div>
@@ -445,12 +447,19 @@ textarea { width:100%; padding:12px; background:var(--panel); color:var(--text);
     </div>
     <div class="form-row">
       <label for="geminiModel">辨識模型</label>
-      <select id="geminiModel">
-        <option value="gemini-3.8-flash">Gemini 3.8 Flash · 建議</option>
+      <select id="geminiModel" onchange="updateProfileSummary()">
+        <option value="claude-sonnet-5-5">Claude Sonnet 5.5 · 自動裁切</option>
+        <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
         <option value="gemini-3.6-flash">Gemini 3.6 Flash · 保留版本</option>
         <option value="gemini-4-argon">Gemini 4 Argon · 新版旗艦，費率較高</option>
       </select>
-      <p class="field-note">模型是否可用取決於你的 API 專案。每次只使用選定模型，不會自動改用其他模型。</p>
+      <p class="field-note" id="sonnetSettings" hidden>Sonnet 只接收指定員工的班別及日期表頭。</p>
+    </div>
+    <div class="form-row" id="sonnetAccessSettings" hidden>
+      <div>
+        <label for="sonnetAccessCode">班表存取碼</label>
+        <input type="password" id="sonnetAccessCode" autocomplete="off" oninput="updateProfileSummary()">
+      </div>
     </div>
   </div>
 
@@ -494,7 +503,7 @@ textarea { width:100%; padding:12px; background:var(--panel); color:var(--text);
     <p>安裝捷徑後，在「照片」選一張班表 → 分享 →「班表轉行事曆」→ 回到工具點「匯入捷徑班表」。</p>
     <a class="btn btn-ghost" href="./shortcuts/班表轉行事曆.shortcut">下載分享捷徑</a>
     <a class="text-button" href="./shortcuts/使用說明.html" target="_blank" rel="noopener noreferrer">安裝與使用說明 ↗</a>
-    <p class="field-note">也可以在 Safari 分享選單選「加入主畫面」，下次從桌面開啟。捷徑會覆寫剪貼簿；匯入後，圖片只保留在此瀏覽器，按下辨識才傳送給 Google。</p>
+    <p class="field-note">也可以在 Safari 分享選單選「加入主畫面」，下次從桌面開啟。捷徑會覆寫剪貼簿。按下辨識後，頁面才會將班表資料傳給所選的辨識服務。</p>
   </details>
 </section>
 
@@ -519,7 +528,7 @@ textarea { width:100%; padding:12px; background:var(--panel); color:var(--text);
     <div id="loadingState" class="loading-state">
       <div class="spinner"></div>
       <div class="loading-text">ANALYZING SCHEDULE</div>
-      <div class="loading-sub">Gemini 正在從左至右掃描您的班表…</div>
+      <div class="loading-sub" id="loadingDetail">正在辨識班表…</div>
     </div>
 
     <div id="resultContent" class="hidden">
@@ -544,6 +553,7 @@ textarea { width:100%; padding:12px; background:var(--panel); color:var(--text);
     <div id="notFoundContent" class="hidden">
       <div class="card-title" id="extractionErrorTitle" style="color:var(--red)">找不到此員工</div>
       <p style="font-size:13px;color:var(--text-dim)" id="notFoundMsg"></p>
+      <p class="field-note" id="manualRowHint" hidden>在上方原圖點選員工姓名列的中央，再按「重新辨識」。</p>
       <p id="billingHelp" class="hidden mt-12" style="font-size:13px;line-height:1.7;color:var(--text-dim)">
         請前往 <a href="https://ai.studio/projects" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Google AI Studio 專案與帳務管理 ↗</a>，
         確認目前 API 金鑰所屬專案的帳務帳戶與預付餘額。補足額度後再按「重新辨識」；若改用其他有可用額度的專案，請回上傳頁更換金鑰。同一個餘額耗盡的帳務帳戶下，更換金鑰仍無法恢復。
@@ -626,15 +636,25 @@ textarea { width:100%; padding:12px; background:var(--panel); color:var(--text);
 </main>
 <div class="toast" id="toast"></div>
 
+<script src="./schedule-crop.js"></script>
 <script>
 // ═══════════════════════════════════════════════
 //  CONFIG
 // ═══════════════════════════════════════════════
 const GEMINI_MODEL = 'gemini-3.8-flash';
-const SUPPORTED_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-4-argon'];
+const SONNET_MODEL = 'claude-sonnet-5-5';
+const SUPPORTED_MODELS = [SONNET_MODEL, GEMINI_MODEL, 'gemini-3.6-flash', 'gemini-4-argon'];
+const MODEL_PREFERENCE = 'sched_recognition_model';
+const SONNET_ACCESS = 'sched_sonnet_access';
+const HOSTED_SONNET_ENDPOINT = document.getElementById('sonnetEndpoint').content?.trim();
 function selectedModel() {
   const value = document.getElementById('geminiModel').value;
-  return SUPPORTED_MODELS.includes(value) ? value : GEMINI_MODEL;
+  return SUPPORTED_MODELS.includes(value) ? value : SONNET_MODEL;
+}
+function sonnetAccessCode() { return document.getElementById('sonnetAccessCode').value.trim(); }
+function missingSonnetAccess() { return selectedModel() === SONNET_MODEL && HOSTED_SONNET_ENDPOINT && !sonnetAccessCode(); }
+function rememberSonnetAccess() {
+  if (HOSTED_SONNET_ENDPOINT && selectedModel() === SONNET_MODEL) localStorage.setItem(SONNET_ACCESS, sonnetAccessCode());
 }
 const EXTRACTION_TIMEOUT_MS = 90000;
 const SHIFT_TAG = 'elis-schedule'; // extendedProperties 標記，用於安全同步
@@ -695,6 +715,10 @@ const S = {
   month: new Date().getMonth() + 1,
   schedule: [],
   imageDataUrl: null,
+  cropSource: null,
+  selectedRow: null,
+  selectingRow: false,
+  reviewDates: [],
   draftImage: null,
 };
 
@@ -706,9 +730,10 @@ const S = {
   const savedKey = localStorage.getItem('sched_gemini_key') || '';
   if (savedKey) document.getElementById('geminiKey').value = savedKey;
   if (S.empName) document.getElementById('empName').value = S.empName;
-  const model = localStorage.getItem('sched_gemini_model');
-  document.getElementById('geminiModel').value = SUPPORTED_MODELS.includes(model) ? model : GEMINI_MODEL;
-  document.getElementById('personalSettings').open = !(savedKey && S.empName);
+  const model = localStorage.getItem(MODEL_PREFERENCE);
+  document.getElementById('geminiModel').value = SUPPORTED_MODELS.includes(model) ? model : SONNET_MODEL;
+  if (HOSTED_SONNET_ENDPOINT) document.getElementById('sonnetAccessCode').value = localStorage.getItem(SONNET_ACCESS) || '';
+  document.getElementById('personalSettings').open = !S.empName || (selectedModel() === SONNET_MODEL ? !!missingSonnetAccess() : !savedKey);
   updateProfileSummary();
 
   // Populate year
@@ -736,6 +761,12 @@ const S = {
   document.getElementById('fileInput').addEventListener('change', e => {
     if (e.target.files[0]) handleImageFile(e.target.files[0]);
   });
+  document.getElementById('scanImg').addEventListener('click', e => {
+    if (!S.selectingRow || S.extracting) return;
+    const image = e.currentTarget.getBoundingClientRect();
+    S.selectedRow = (e.clientY - image.top) / image.height;
+    document.getElementById('manualRowHint').textContent = '已選取員工列，請按「重新辨識」。';
+  });
 
   // 未完成草稿恢復
   checkDraft();
@@ -749,9 +780,13 @@ const S = {
 function updateProfileSummary() {
   const name = document.getElementById('empName').value.trim();
   const hasKey = !!document.getElementById('geminiKey').value.trim();
-  document.getElementById('profileSummary').textContent = name && hasKey
+  const sonnet = selectedModel() === SONNET_MODEL;
+  document.getElementById('geminiSettings').hidden = sonnet;
+  document.getElementById('sonnetSettings').hidden = !sonnet;
+  document.getElementById('sonnetAccessSettings').hidden = !sonnet || !HOSTED_SONNET_ENDPOINT;
+  document.getElementById('profileSummary').textContent = name && (sonnet ? !missingSonnetAccess() : hasKey)
     ? `${name} · 已記住個人設定，選圖就能開始。`
-    : '先設定姓名與 Gemini 金鑰，之後只需選圖。';
+    : sonnet ? (HOSTED_SONNET_ENDPOINT ? '先設定姓名與班表存取碼。' : '先設定在班表上的姓名。') : '先設定姓名與 Gemini 金鑰，之後只需選圖。';
 }
 
 function openPersonalSettings() {
@@ -763,12 +798,16 @@ function openPersonalSettings() {
 function savePersonalSettings() {
   const name = document.getElementById('empName').value.trim();
   const key = document.getElementById('geminiKey').value.trim();
-  if (!name || !key) { toast('請填寫姓名與 Gemini API 金鑰', 'error'); return; }
+  if (!name) { toast('請填寫您在班表上的姓名', 'error'); return; }
+  if (missingSonnetAccess()) { toast('請輸入班表存取碼', 'error'); return; }
+  if (selectedModel() !== SONNET_MODEL && !key) { toast('請填寫 Gemini API 金鑰', 'error'); return; }
   try {
     localStorage.setItem('sched_name', name);
-    localStorage.setItem('sched_gemini_key', key);
-    localStorage.setItem('sched_gemini_model', selectedModel());
+    if (selectedModel() !== SONNET_MODEL) localStorage.setItem('sched_gemini_key', key);
+    rememberSonnetAccess();
+    localStorage.setItem(MODEL_PREFERENCE, selectedModel());
   } catch (err) { toast('瀏覽器無法儲存設定，請確認可用空間或隱私設定', 'error'); return; }
+  if (S.empName !== name) S.selectedRow = null;
   S.empName = name;
   updateProfileSummary();
   document.getElementById('personalSettings').open = false;
@@ -841,6 +880,10 @@ function handleImageFile(file) {
   S.imageBase64 = null;
   S.imageMime = null;
   S.imageDataUrl = null;
+  S.cropSource = null;
+  S.selectedRow = null;
+  S.selectingRow = false;
+  S.reviewDates = [];
   S.schedule = [];
   S.unknownCodes = [];
   document.getElementById('confirmExtractionBtn').disabled = true;
@@ -860,6 +903,7 @@ function handleImageFile(file) {
     const img = new Image();
     img.onload = () => {
       if (loadId !== S.imageLoadId) return;
+      S.cropSource = dataUrl;
       // 僅處理瀏覽器能解碼的圖片；超標才縮小，統一輸出 JPEG。
       let { width, height } = img;
       const longest = Math.max(width, height);
@@ -915,17 +959,20 @@ async function startExtraction() {
   const year = parseInt(document.getElementById('selYear').value);
   const month = parseInt(document.getElementById('selMonth').value);
 
-  if (!key)  { openPersonalSettings(); toast('請輸入 Gemini API 金鑰', 'error'); return; }
+  if (missingSonnetAccess()) { openPersonalSettings(); toast('請輸入班表存取碼', 'error'); return; }
+  if (selectedModel() !== SONNET_MODEL && !key) { openPersonalSettings(); toast('請輸入 Gemini API 金鑰', 'error'); return; }
   if (S.imageLoading) { toast('圖片仍在讀取中，請稍候再開始分析', 'error'); return; }
   if (!S.imageBase64) { toast('請先上傳班表圖片', 'error'); return; }
   if (!name) { openPersonalSettings(); toast('請輸入您在班表上的姓名', 'error'); return; }
 
+  if (S.empName !== name) S.selectedRow = null;
   S.empName = name;
   S.year = year;
   S.month = month;
-  localStorage.setItem('sched_gemini_key', key);
+  if (selectedModel() !== SONNET_MODEL) localStorage.setItem('sched_gemini_key', key);
   localStorage.setItem('sched_name', name);
-  localStorage.setItem('sched_gemini_model', selectedModel());
+  rememberSonnetAccess();
+  localStorage.setItem(MODEL_PREFERENCE, selectedModel());
   updateProfileSummary();
   document.getElementById('personalSettings').open = false;
 
@@ -947,6 +994,11 @@ async function runExtraction() {
   S.extracting = true;
   S.schedule = [];
   S.unknownCodes = [];
+  S.reviewDates = [];
+  S.selectingRow = false;
+  const model = selectedModel();
+  document.getElementById('manualRowHint').hidden = true;
+  document.getElementById('loadingDetail').textContent = model === SONNET_MODEL ? '正在找出姓名列並核對日期表頭…' : 'Gemini 正在從左至右掃描您的班表…';
   document.getElementById('detectedPeriodNotice').classList.add('hidden');
   saveDraft();
   document.getElementById('loadingState').classList.remove('hidden');
@@ -1007,9 +1059,13 @@ async function runExtraction() {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), EXTRACTION_TIMEOUT_MS);
   try {
+    if (model === SONNET_MODEL) {
+      const parsed = await extractWithSonnet(controller.signal);
+      renderResult(parsed);
+      return;
+    }
     const key = document.getElementById('geminiKey').value.trim();
     if (!key) throw new Error('請回到上傳頁輸入 Gemini API 金鑰。');
-    const model = selectedModel();
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
     const res = await fetch(url, {
       method: 'POST',
@@ -1046,16 +1102,42 @@ async function runExtraction() {
     document.getElementById('notFoundContent').classList.remove('hidden');
     document.getElementById('extractionErrorTitle').textContent = '班表辨識失敗';
     const message = err.name === 'AbortError' ? '辨識逾時（90 秒），請稍後重試或改用較小、清晰的班表截圖。'
-      : err instanceof TypeError ? '無法連線至 Gemini，請檢查網路或瀏覽器的連線限制後重試。' : err.message;
+      : err instanceof TypeError ? '無法連線至辨識服務，請檢查網路或伺服器後重試。' : err.message;
     document.getElementById('notFoundMsg').textContent = '發生錯誤：' + message;
     document.getElementById('availableNames').innerHTML = '';
     document.getElementById('step2Btns').classList.remove('hidden');
+    if (err.selectRow) {
+      S.selectingRow = true;
+      S.selectedRow = null;
+      const hint = document.getElementById('manualRowHint');
+      hint.textContent = '在上方原圖點選員工姓名列的中央，再按「重新辨識」。';
+      hint.hidden = false;
+    }
   } finally {
     clearTimeout(timeout);
     S.extracting = false;
     scanLine.style.display = 'none';
     scanOverlay.classList.remove('show');
   }
+}
+
+async function extractWithSonnet(signal) {
+  if (missingSonnetAccess()) throw new Error('請回個人設定輸入班表存取碼。');
+  const { segments, days, year, month } = await window.ScheduleCrop.prepare(S.cropSource || S.imageDataUrl, S.empName, { selectedRow: S.selectedRow, signal });
+  if (days !== new Date(year || S.year, month || S.month, 0).getDate()) {
+    throw new Error(`原圖有 ${days} 個日期欄，請回上傳頁核對所選年月。`);
+  }
+  document.getElementById('loadingDetail').textContent = 'Sonnet 正在辨識裁切後的班別…';
+  const headers = { 'Content-Type': 'application/json' };
+  if (HOSTED_SONNET_ENDPOINT) headers.Authorization = `Bearer ${sonnetAccessCode()}`;
+  const response = await fetch(HOSTED_SONNET_ENDPOINT || './api/sonnet', {
+    method: 'POST', signal, headers,
+    body: JSON.stringify({ employee: S.empName, days, segments }),
+  });
+  const parsed = await response.json().catch(() => null);
+  if (!response.ok || !parsed?.found) throw new Error(parsed?.error || '無法取得 Sonnet 辨識結果，請稍後重試。');
+  S.reviewDates = parsed.reviewDates;
+  return { ...parsed, year, month };
 }
 
 function parseExtractionResponse(data) {
@@ -1193,6 +1275,7 @@ function renderScheduleView(employeeLabel, daysDetected) {
   for (let d = 1; d <= daysInMonth; d++) if (!present.has(d)) missing.push(d);
   const problems = [];
   if (missing.length) problems.push(`缺少第 ${missing.join('、')} 天`);
+  if (S.reviewDates.length) problems.push(`第 ${S.reviewDates.join('、')} 日須核對原圖後填入班別`);
   if (typeof daysDetected === 'number' && daysDetected !== daysInMonth)
     problems.push(`AI 判讀本月為 ${daysDetected} 天，實際應為 ${daysInMonth} 天`);
   const vWarn = document.getElementById('validateWarn');
@@ -1211,7 +1294,7 @@ function renderScheduleView(employeeLabel, daysDetected) {
   document.getElementById('notFoundContent').classList.add('hidden');
   document.getElementById('resultContent').classList.remove('hidden');
   document.getElementById('step2Btns').classList.remove('hidden');
-  document.getElementById('confirmExtractionBtn').disabled = false;
+  document.getElementById('confirmExtractionBtn').disabled = S.reviewDates.length > 0;
 }
 
 function renderCalendar() {
@@ -1254,7 +1337,9 @@ function renderCalendar() {
     const isEmpty = !code;
 
     let badgeHtml = '';
-    if (isEmpty) {
+    if (S.reviewDates.includes(d)) {
+      badgeHtml = '<div class="cal-code empty-code">待核對</div>';
+    } else if (isEmpty) {
       badgeHtml = `<div class="cal-code empty-code">—</div>`;
     } else if (isRest) {
       badgeHtml = `<div class="cal-code rest">${escapeHtml(code)}</div>`;
@@ -1292,9 +1377,11 @@ function startCalEdit(cell, dateNum) {
   inp.select();
 
   function commit() {
+    if (!cell.classList.contains('editing')) return;
     const val = inp.value.trim().toUpperCase();
     if (entry) entry.code = val;
-    else if (val) S.schedule.push({ date: dateNum, code: val });
+    else if (val || S.reviewDates.includes(dateNum)) S.schedule.push({ date: dateNum, code: val });
+    S.reviewDates = S.reviewDates.filter(date => date !== dateNum);
     cell.classList.remove('editing');
     renderScheduleView();
   }
@@ -1942,13 +2029,13 @@ async function draftImageOperation(mode, value) {
 function saveDraft() {
   const draft = {
     empName:S.empName, year:S.year, month:S.month,
-    schedule:S.schedule, imageMime:S.imageMime, ts:Date.now(),
+    schedule:S.schedule, reviewDates:S.reviewDates, imageMime:S.imageMime, ts:Date.now(),
   };
   try {
     localStorage.setItem('sched_draft', JSON.stringify(draft));
   } catch (e) { /* localStorage 滿或無法用時忽略 */ }
   // Store only the latest image on this device; API keys are never included.
-  const snapshot = { ...draft, imageDataUrl:S.imageDataUrl };
+  const snapshot = { ...draft, imageDataUrl:S.imageDataUrl, cropSource:S.cropSource };
   draftWriteQueue = draftWriteQueue.catch(() => {}).then(() => draftImageOperation('put', snapshot));
   draftWriteQueue.catch(() => {});
 }
@@ -1983,9 +2070,12 @@ function resumeDraft() {
   S.year = d.year || S.year;
   S.month = d.month || S.month;
   S.schedule = d.schedule || [];
+  S.reviewDates = d.reviewDates || [];
+  S.selectedRow = null;
   S.employeeLabel = S.empName;
   if (S.draftImage?.imageDataUrl) {
     const url = S.draftImage.imageDataUrl;
+    S.cropSource = S.draftImage.cropSource || url;
     S.imageMime = S.draftImage.imageMime;
     S.imageBase64 = url.split(',')[1];
     showPreview(url);
