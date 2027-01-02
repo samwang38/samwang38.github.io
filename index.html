@@ -3,640 +3,562 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#080a0e">
+<meta name="theme-color" content="#e9f1ec" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14241d" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="我的班表">
 <meta name="referrer" content="no-referrer">
 <meta name="elis-sonnet-endpoint" id="sonnetEndpoint" content="https://elis-schedule-sonnet.samwang775.workers.dev/api/sonnet">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-192.png">
-<title>班表 → 行事曆</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+<title>班表轉行事曆</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
+/* Palette: a printed time card — pale green stock, green rules, red stamp for Sundays.
+   Shift colours follow the start time, so custom codes are coloured correctly too. */
 :root {
-  --bg: #080a0e;
-  --panel: #0e1117;
-  --card: #141920;
-  --card2: #1a2130;
-  --border: #1e2736;
-  --border-hi: #2d3d52;
-  --accent: #f0a500;
-  --accent2: #ffcc44;
-  --accent-glow: rgba(240,165,0,0.18);
-  --accent-dim: rgba(240,165,0,0.08);
-  --text: #d4dce8;
-  --text-dim: #7a8ca0;
-  --text-muted: #3a4a5a;
-  --green: #22d3a0;
-  --red: #f05060;
-  --mono: 'IBM Plex Mono', monospace;
-  --sans: 'Noto Sans TC', system-ui, sans-serif;
+  --paper: #e9f1ec;
+  --sheet: #ffffff;
+  --sunk: #dde9e2;
+  --ink: #14291f;
+  --ink-2: #4b6156;
+  --rule: #bfd3c7;
+  --green: #1b7349;
+  --on-green: #ffffff;
+  --stamp: #c02d26;
+  --stamp-wash: #fbe9e6;
+  --early: #eda417;
+  --mid: #2a9d8d;
+  --late: #4d58bd;
+  --off: #b7c6bd;
+  --text: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --figures: ui-rounded, "SF Pro Rounded", "PingFang TC", "Noto Sans TC", system-ui, sans-serif;
 }
-*{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #14241d;
+    --sheet: #1d3229;
+    --sunk: #0f1c16;
+    --ink: #e8f2ec;
+    --ink-2: #a3bbae;
+    --rule: #37543f;
+    --green: #62c995;
+    --on-green: #0c1f16;
+    --stamp: #ff8a7e;
+    --stamp-wash: #3d2522;
+    --early: #f5bb45;
+    --mid: #52c7b6;
+    --late: #98a3f7;
+    --off: #4c6657;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden], .hidden { display: none !important; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 body {
-  background-color: var(--bg);
-  background-image:
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(240,165,0,0.07), transparent),
-    linear-gradient(rgba(255,255,255,0.012) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255,255,255,0.012) 1px, transparent 1px);
-  background-size: 100% 100%, 48px 48px, 48px 48px;
-  color: var(--text);
-  font-family: var(--sans);
   min-height: 100vh;
-  padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px));
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.65 var(--text);
 }
+button, input, select, textarea { font: inherit; color: inherit; }
+button, summary, select { touch-action: manipulation; }
+a { color: var(--green); }
+img { display: block; max-width: 100%; }
+:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ── Header ── */
-header {
-  position: sticky; top: 0; z-index: 100;
-  background: rgba(8,10,14,0.92);
-  backdrop-filter: blur(16px);
-  border-bottom: 1px solid var(--border);
-  padding: 0 24px;
-  display: flex; align-items: center; justify-content: space-between;
-  height: 56px;
+.top {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: 12px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 20px 10px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
 }
-.brand {
-  font-family: var(--mono); font-size: 14px; font-weight: 600;
-  color: var(--accent); letter-spacing: 0.08em;
-  display: flex; align-items: center; gap: 8px;
-}
-.brand-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: pulse 2s ease-in-out infinite; }
-@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+.brand { font-weight: 600; white-space: nowrap; }
+.steps { display: flex; gap: 4px; margin: 0 auto; list-style: none; font-size: 14px; }
+.steps li { padding: 4px 12px; border-radius: 99px; color: var(--ink-2); white-space: nowrap; }
+.steps li.done { color: var(--green); }
+.steps li.active { background: var(--ink); color: var(--paper); font-weight: 600; }
 
-.step-nav { display: flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 11px; }
-.step-dot {
-  display: flex; align-items: center; gap: 6px;
-  padding: 4px 10px; border-radius: 20px;
-  color: var(--text-muted); transition: all 0.3s ease;
-}
-.step-dot.done { color: var(--green); }
-.step-dot.active { color: var(--accent); background: var(--accent-dim); }
-.step-dot .num {
-  width: 18px; height: 18px; border-radius: 50%;
-  background: var(--border); display: flex; align-items: center; justify-content: center;
-  font-size: 10px; font-weight: 600; transition: all 0.3s;
-}
-.step-dot.active .num { background: var(--accent); color: #000; }
-.step-dot.done .num { background: var(--green); color: #000; }
-.step-connector { width: 20px; height: 1px; background: var(--border); }
-@media(max-width:600px){.step-label{display:none}.step-connector{width:10px}}
-.ver-badge {
-  font-family: var(--mono); font-size: 10px; font-weight: 500;
-  color: var(--text-muted); letter-spacing: 0.08em;
-  padding: 3px 7px; border: 1px solid var(--border); border-radius: 4px;
-}
-@media(max-width:480px){ .ver-badge { display: none; } }
-
-/* ── Main ── */
-main { max-width: 900px; margin: 0 auto; padding: 32px 16px 0; }
-.step-section { display: none; animation: fadeUp 0.4s ease; }
+main { max-width: 760px; margin: 0 auto; padding: 32px 20px 0; }
+.step-section { display: none; }
 .step-section.active { display: block; }
-@keyframes fadeUp { from{opacity:0;transform:translateY(14px)} to{opacity:1;transform:translateY(0)} }
-
-/* ── Cards ── */
-.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; margin-bottom: 16px; }
-.card-title {
-  font-family: var(--mono); font-size: 11px; font-weight: 600;
-  color: var(--accent); letter-spacing: 0.12em; text-transform: uppercase;
-  margin-bottom: 16px; display: flex; align-items: center; gap: 8px;
-}
-.card-title::before { content:''; display:block; width:3px; height:14px; background:var(--accent); border-radius:2px; }
-
-/* ── Form ── */
-label { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 6px; letter-spacing: 0.04em; }
-input[type=text], input[type=password], input[type=time], select {
-  width: 100%; background: var(--panel); border: 1px solid var(--border);
-  border-radius: 6px; color: var(--text); font-family: var(--mono);
-  font-size: 13px; padding: 10px 12px; outline: none;
-  transition: border-color 0.2s, box-shadow 0.2s;
-}
-input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
-input[type=text]::placeholder { color: var(--text-muted); font-family: var(--mono); }
-.form-row { display: grid; gap: 12px; margin-bottom: 14px; }
-.form-row[hidden] { display: none; }
-.form-row.cols-2 { grid-template-columns: 1fr 1fr; }
-.form-row.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
-@media(max-width:500px){ .form-row.cols-2,.form-row.cols-3{grid-template-columns:1fr} }
-
-/* ── Shift editor ── */
-.shift-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; padding: 10px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; background: var(--panel); }
-.shift-row .f { display: flex; flex-direction: column; gap: 3px; }
-.shift-row .f small { font-size: 9px; color: var(--text-muted); font-family: var(--mono); letter-spacing: 0.04em; }
-.shift-row .f input { padding: 8px 10px; }
-.shift-row .f.code input { width: 68px; text-transform: uppercase; }
-.shift-row .f.label input { width: 96px; }
-.shift-row .skipwrap { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-dim); padding-bottom: 9px; }
-.shift-row .skipwrap input { width: 16px; height: 16px; accent-color: var(--accent); }
-.shift-row .del { margin-left: auto; background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 18px; padding: 0 4px 6px; }
-.shift-row .del:hover { color: var(--red); }
-
-/* ── Upload ── */
-.upload-zone {
-  border: 1.5px dashed var(--border-hi); border-radius: 10px;
-  background: var(--panel); padding: 36px 20px; text-align: center;
-  cursor: pointer; transition: all 0.25s ease;
-}
-.upload-zone:hover, .upload-zone.drag-over { border-color: var(--accent); background: var(--accent-dim); }
-.upload-zone .icon { font-size: 32px; margin-bottom: 8px; }
-.upload-zone h3 { font-size: 14px; color: var(--text); margin-bottom: 4px; }
-.upload-zone p { font-size: 12px; color: var(--text-dim); }
-#fileInput { display: none; }
-.upload-preview { display: none; border-radius: 10px; overflow: hidden; position: relative; background: var(--panel); border: 1px solid var(--border); }
-.upload-preview img { width: 100%; display: block; max-height: 280px; object-fit: contain; }
-.preview-label { position: absolute; top: 8px; right: 8px; background: var(--green); color: #000; font-family: var(--mono); font-size: 10px; font-weight: 600; padding: 3px 8px; border-radius: 4px; }
-.preview-change { position: absolute; bottom: 8px; right: 8px; background: rgba(0,0,0,0.7); color: var(--text-dim); font-size: 11px; padding: 4px 10px; border-radius: 4px; cursor: pointer; border: 1px solid var(--border); transition: all 0.2s; }
-.preview-change:hover { color: var(--text); border-color: var(--border-hi); }
-
-/* ── Scan ── */
-.scan-container { position: relative; border-radius: 10px; overflow: hidden; background: var(--panel); border: 1px solid var(--border); }
-.scan-container img { width: 100%; display: block; max-height: 220px; object-fit: contain; }
-.scan-line {
-  display: none; position: absolute; left: 0; right: 0; height: 2px;
-  background: linear-gradient(90deg, transparent 0%, var(--accent) 30%, var(--accent2) 50%, var(--accent) 70%, transparent 100%);
-  box-shadow: 0 0 12px var(--accent), 0 0 30px var(--accent-glow);
-  animation: scanning 1.8s ease-in-out infinite; top: 0;
-}
-@keyframes scanning { 0%{top:0;opacity:0} 5%{opacity:1} 90%{top:100%;opacity:1} 100%{top:100%;opacity:0} }
-.scan-overlay { display: none; position: absolute; inset: 0; background: rgba(8,10,14,0.4); align-items: center; justify-content: center; }
-.scan-overlay.show { display: flex; }
-.scan-badge { background: rgba(8,10,14,0.85); border: 1px solid var(--accent); border-radius: 8px; padding: 10px 20px; font-family: var(--mono); font-size: 12px; color: var(--accent); letter-spacing: 0.1em; box-shadow: 0 0 20px var(--accent-glow); }
-
-/* ── Loading ── */
-.loading-state { text-align: center; padding: 40px; }
-.spinner { width: 36px; height: 36px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 16px; }
-@keyframes spin { to{transform:rotate(360deg)} }
-.loading-text { font-family: var(--mono); font-size: 13px; color: var(--accent); letter-spacing: 0.1em; }
-.loading-sub { font-size: 12px; color: var(--text-dim); margin-top: 6px; }
-
-/* ── Calendar ── */
-.calendar-grid {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 5px;
-}
-.cal-head {
-  text-align: center; padding: 8px 2px;
-  font-family: var(--mono); font-size: 11px; font-weight: 600;
-  color: var(--text-muted); letter-spacing: 0.06em;
-  border-bottom: 1px solid var(--border); margin-bottom: 2px;
-}
-.cal-head:nth-child(1) { color: var(--red); }       /* 日 */
-.cal-head:nth-child(7) { color: var(--accent); }    /* 六 */
-
-.cal-cell {
-  background: var(--panel); border: 1px solid var(--border);
-  border-radius: 8px; padding: 7px 6px; min-height: 68px;
-  cursor: pointer; transition: border-color 0.15s, background 0.15s;
-  position: relative;
-}
-.cal-cell:hover { border-color: var(--border-hi); }
-.cal-cell.empty { background: transparent; border-color: transparent; cursor: default; pointer-events: none; }
-.cal-cell.is-sun { border-left: 2px solid rgba(240,80,96,0.25); }
-.cal-cell.is-sat { border-left: 2px solid rgba(240,165,0,0.25); }
-.cal-cell.today { border-color: var(--accent) !important; }
-
-.cal-num {
-  font-family: var(--mono); font-size: 11px; color: var(--text-muted);
-  margin-bottom: 5px; line-height: 1;
-}
-.cal-cell.is-sun .cal-num { color: var(--red); }
-.cal-cell.is-sat .cal-num { color: var(--accent); }
-
-.cal-code {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-width: 32px; padding: 3px 6px; border-radius: 5px;
-  font-family: var(--mono); font-size: 12px; font-weight: 600;
-  cursor: pointer; transition: filter 0.15s;
-}
-.cal-code:hover { filter: brightness(1.25); }
-.cal-code.rest { background: var(--card2); color: var(--text-muted); }
-.cal-code.empty-code { color: var(--text-muted); font-size: 10px; }
-
-/* inline edit overlay */
-.cal-cell.editing { border-color: var(--accent) !important; box-shadow: 0 0 0 2px var(--accent-glow); }
-.cal-edit-input {
-  position: absolute; inset: 0; border-radius: 7px;
-  background: var(--card2); border: none; outline: none;
-  text-align: center; font-family: var(--mono); font-size: 14px;
-  font-weight: 600; color: var(--accent); letter-spacing: 0.1em;
-  text-transform: uppercase; padding: 0;
-  display: flex; align-items: center; justify-content: center;
-}
-
-/* ── Stats ── */
-.stats-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
-.stat-chip { background: var(--card2); border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; font-family: var(--mono); font-size: 11px; display: flex; align-items: center; gap: 6px; }
-.stat-chip .val { color: var(--accent); font-weight: 600; }
+h1 { font-size: 28px; line-height: 1.3; font-weight: 700; letter-spacing: -.01em; }
+h2 { font-size: 18px; line-height: 1.4; font-weight: 600; }
+.lead { margin-top: 6px; color: var(--ink-2); }
+.note { font-size: 14px; color: var(--ink-2); }
+.block { margin-top: 28px; }
+.block > h2 { margin-bottom: 10px; }
 
 /* ── Buttons ── */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 24px; border-radius: 8px; border: none; font-family: var(--mono); font-size: 13px; font-weight: 600; letter-spacing: 0.06em; cursor: pointer; transition: all 0.2s ease; }
-.btn-primary { background: var(--accent); color: #0a0700; box-shadow: 0 0 20px var(--accent-glow); }
-.btn-primary:hover { background: var(--accent2); box-shadow: 0 0 30px rgba(240,165,0,0.35); transform: translateY(-1px); }
-.btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
-.btn-ghost { background: transparent; color: var(--text-dim); border: 1px solid var(--border); }
-.btn-ghost:hover { border-color: var(--border-hi); color: var(--text); }
-.btn-green { background: var(--green); color: #001a12; font-size: 15px; padding: 14px 32px; box-shadow: 0 0 24px rgba(34,211,160,0.2); }
-.btn-green:hover { filter: brightness(1.1); box-shadow: 0 0 36px rgba(34,211,160,0.35); transform: translateY(-1px); }
-.btn-row { display: flex; gap: 12px; justify-content: flex-end; margin-top: 20px; }
-
-/* ── Events ── */
-.event-list { display: flex; flex-direction: column; gap: 8px; }
-.event-item { display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; }
-.event-date { font-family: var(--mono); font-size: 12px; color: var(--text-dim); min-width: 105px; }
-.event-code { min-width: 36px; height: 26px; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 11px; font-weight: 600; }
-.event-time { font-family: var(--mono); font-size: 12px; color: var(--green); }
-.event-label { font-size: 13px; color: var(--text); flex: 1; }
-
-/* ── Export how-to ── */
-.export-how { background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
-.export-how h4 { font-size: 13px; color: var(--text-dim); margin-bottom: 12px; }
-.how-step { display: flex; gap: 10px; margin-bottom: 10px; font-size: 13px; align-items: flex-start; }
-.how-num { width: 22px; height: 22px; border-radius: 50%; background: var(--border); color: var(--text-dim); font-family: var(--mono); font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; }
-
-/* ── Notice / Toast ── */
-.notice { background: rgba(240,165,0,0.06); border: 1px solid rgba(240,165,0,0.2); border-radius: 8px; padding: 12px 14px; font-size: 12px; color: var(--text-dim); line-height: 1.6; margin-bottom: 16px; }
-.notice strong { color: var(--accent); }
-.warn-notice { background: rgba(240,80,96,0.06); border: 1px solid rgba(240,80,96,0.2); border-radius: 8px; padding: 12px 14px; font-size: 12px; color: var(--text-dim); line-height: 1.6; margin-bottom: 16px; }
-.warn-notice strong { color: var(--red); }
-.name-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-.name-chip { padding: 6px 12px; border-radius: 6px; background: var(--card2); border: 1px solid var(--border); font-size: 12px; color: var(--text-dim); cursor: pointer; font-family: var(--mono); transition: all 0.15s; }
-.name-chip:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
-.toast { position: fixed; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%) translateY(80px); background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 20px; font-size: 13px; color: var(--text); box-shadow: 0 8px 32px rgba(0,0,0,0.5); transition: transform 0.3s ease; z-index: 999; white-space: nowrap; }
-.toast.show { transform: translateX(-50%) translateY(0); }
-.toast.success { border-color: var(--green); color: var(--green); }
-.toast.error { border-color: var(--red); color: var(--red); }
-.divider { height: 1px; background: var(--border); margin: 20px 0; }
-.hidden { display: none !important; }
-h2 { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
-p.sub { font-size: 13px; color: var(--text-dim); margin-bottom: 24px; line-height: 1.6; }
-.mt-8{margin-top:8px} .mt-12{margin-top:12px} .mt-16{margin-top:16px}
-
-/* ── Sync Log ── */
-.sync-log { display: flex; flex-direction: column; gap: 8px; }
-.sync-log-line { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 12px; }
-.sync-log-line .s-mark { width: 16px; text-align: center; flex-shrink: 0; color: var(--text-muted); }
-.sync-log-line .s-text { color: var(--text-dim); }
-.sync-log-line.s-done .s-mark { color: var(--green); }
-.sync-log-line.s-done .s-text { color: var(--text); }
-.sync-log-line.s-spin .s-mark { color: var(--accent); animation: pulse 1s ease-in-out infinite; }
-.sync-log-line.s-spin .s-text { color: var(--accent); }
-.sync-log-line.s-err  .s-mark { color: var(--red); }
-.sync-log-line.s-err  .s-text { color: var(--red); }
-.sync-progress-bar { height: 3px; background: var(--border); border-radius: 2px; margin-top: 14px; overflow: hidden; }
-.sync-progress-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.35s ease; width: 0%; }
-.sync-result { text-align: center; padding: 16px 0 4px; }
-.sync-result .big { font-size: 28px; margin-bottom: 8px; }
-.sync-result p { font-family: var(--mono); font-size: 12px; color: var(--text-dim); }
-
-/* ── iPhone / Touch optimizations ── */
-button, .cal-cell, .name-chip { touch-action: manipulation; }
-.btn-primary:active { background: var(--accent2); transform: scale(0.98); }
-.btn-ghost:active { border-color: var(--border-hi); color: var(--text); }
-.cal-cell:active:not(.empty) { opacity: 0.75; }
-.name-chip:active { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
-
-/* Prevent iOS Safari auto-zoom on input focus (requires font-size >= 16px) */
-@media (hover: none) and (pointer: coarse) {
-  input, select { font-size: 16px !important; }
-  .name-chip { padding: 10px 16px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 46px; padding: 10px 20px;
+  border: 1px solid var(--rule); border-radius: 12px;
+  background: var(--sheet); color: var(--ink);
+  font-weight: 600; text-decoration: none; cursor: pointer;
 }
+.btn:hover { border-color: var(--green); }
+.btn:active { transform: translateY(1px); }
+.btn-primary { background: var(--green); border-color: var(--green); color: var(--on-green); }
+.btn-primary:hover { filter: brightness(1.08); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn-wide { width: 100%; min-height: 54px; font-size: 17px; }
+.link-btn { margin: 0 -4px; border: 0; background: none; color: var(--green); font-weight: 600; min-height: 44px; padding: 0 4px; cursor: pointer; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.actions .btn-primary { flex: 1 1 220px; }
+
+/* ── Messages ── */
+.notice { margin-top: 16px; padding: 12px 16px; border-left: 4px solid var(--green); background: var(--sheet); font-size: 15px; }
+.notice.warn { border-color: var(--stamp); background: var(--stamp-wash); }
+.notice .actions { margin-top: 10px; }
+
+/* ── Step 1 ── */
+.month-pick { display: flex; align-items: baseline; gap: 4px; margin: 2px 0 0 -6px; }
+.month-pick select {
+  appearance: none; -webkit-appearance: none; field-sizing: content;
+  border: 0; border-bottom: 3px solid var(--rule); border-radius: 0;
+  background: none; padding: 0 6px; cursor: pointer;
+  font-family: var(--figures); font-weight: 800; letter-spacing: -.02em;
+}
+.month-pick select:hover { border-color: var(--green); }
+#selMonth { font-size: clamp(56px, 17vw, 88px); line-height: 1.15; }
+#selYear { font-size: 24px; line-height: 1.6; color: var(--ink-2); }
+.who { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+
+.upload-zone, .upload-preview { margin-top: 16px; border-radius: 16px; background: var(--sheet); overflow: hidden; }
+.upload-zone { display: block; width: 100%; border: 2px dashed var(--rule); padding: 40px 20px; text-align: center; cursor: pointer; }
+.upload-zone:hover, .upload-zone.drag-over { border-color: var(--green); background: var(--sunk); }
+.upload-zone strong { display: block; font-size: 18px; }
+.upload-zone span { color: var(--ink-2); font-size: 14px; }
+.upload-preview { display: none; border: 1px solid var(--rule); }
+.upload-preview img { width: 100%; max-height: 300px; object-fit: contain; background: var(--sunk); }
+.upload-preview div { display: flex; align-items: center; justify-content: space-between; padding: 4px 16px; }
+textarea { width: 100%; padding: 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--sheet); margin: 8px 0; resize: vertical; }
+
+details.fold { margin-top: 20px; border-top: 1px solid var(--rule); }
+details.fold:last-of-type { border-bottom: 1px solid var(--rule); }
+.fold + .fold { margin-top: 0; }
+.fold > summary { padding: 14px 0; font-weight: 600; cursor: pointer; }
+.fold-body { padding: 0 0 20px; }
+.fold-body > * + * { margin-top: 14px; }
+
+label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+input[type=text], input[type=password], input[type=time], .field select {
+  width: 100%; min-height: 46px; padding: 8px 12px;
+  border: 1px solid var(--rule); border-radius: 10px;
+  background: var(--sheet); font-size: 16px; min-width: 0;
+}
+.field select { appearance: auto; }
+.field .note { margin-top: 6px; }
+.with-button { display: flex; gap: 8px; }
+.with-button input { flex: 1; min-width: 0; }
+
+/* ── Shift editor ── */
+.shift-row { display: grid; grid-template-columns: 72px minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 12px 0; border-top: 1px solid var(--rule); }
+.shift-row small { display: block; font-size: 13px; color: var(--ink-2); }
+.shift-row .label { grid-column: 1 / 3; }
+.shift-row .skipwrap { display: flex; align-items: center; gap: 6px; min-height: 46px; margin: 0; }
+.shift-row .skipwrap input, .new-code input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--green); }
+.sf-code { text-transform: uppercase; }
+@media (min-width: 640px) { .shift-row { grid-template-columns: 76px 1fr 130px 130px auto auto; } .shift-row .label { grid-column: auto; } }
+
+/* ── Step 2: source image ── */
+.scan-container { position: relative; border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; background: var(--sunk); }
+.scan-container img { width: 100%; max-height: 360px; object-fit: contain; }
+.scan-line { display: none; position: absolute; top: 0; bottom: 0; left: 0; width: 3px; background: var(--green); box-shadow: 0 0 0 6px color-mix(in srgb, var(--green) 22%, transparent); animation: sweep 2.4s ease-in-out infinite alternate; }
+@keyframes sweep { to { left: calc(100% - 3px); } }
+.scan-overlay { display: none; }
+.scan-overlay.show { display: block; position: absolute; inset: 0; background: color-mix(in srgb, var(--paper) 35%, transparent); }
+.row-strip { display: grid; gap: 6px; }
+.row-strip img { width: 100%; border: 1px solid var(--rule); border-radius: 6px; background: #fff; }
+.loading-state { padding: 20px 0; font-weight: 600; }
+
+.row-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 12px; }
+.row-choices button, .name-chips button { padding: 8px; border: 1px solid var(--rule); border-radius: 10px; background: #fff; color: #14291f; cursor: pointer; min-height: 48px; overflow: hidden; }
+.row-choices button:hover, .name-chips button:hover { border-color: var(--green); }
+.row-choices img { height: 30px; width: 100%; object-fit: contain; object-position: left; }
+.name-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.name-chips button { padding: 8px 14px; }
+
+.locator-view { margin-top: 12px; max-height: 60vh; overflow: auto; border: 1px solid var(--rule); border-radius: 12px; background: var(--sunk); -webkit-overflow-scrolling: touch; }
+.locator-stage { position: relative; cursor: crosshair; }
+.locator-stage img { width: 100%; max-width: none; }
+.pin { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border: 3px solid var(--stamp); border-radius: 50%; pointer-events: none; }
+.pin.row { left: 0 !important; width: 100%; height: 0; margin: 0; border: 0; border-top: 3px solid var(--stamp); border-radius: 0; }
+
+/* ── Step 2: calendar ── */
+.cal-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 20px; margin-bottom: 12px; }
+.cal-month { font: 800 44px/1 var(--figures); letter-spacing: -.02em; }
+.cal-month + .note { margin-top: 4px; }
+.tally { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 15px; }
+.tally span::before { content: ''; display: inline-block; width: 16px; height: 6px; margin-right: 6px; border-radius: 3px; vertical-align: middle; background: var(--tone); }
+.tally b { font-family: var(--figures); font-weight: 700; }
+.early { --tone: var(--early); } .mid { --tone: var(--mid); } .late { --tone: var(--late); } .off { --tone: var(--off); } .unknown { --tone: var(--stamp); }
+
+.calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px; overflow: hidden; }
+.cal-head { padding: 8px 0; text-align: center; font-size: 13px; color: var(--ink-2); border-bottom: 1px solid var(--rule); }
+.cal-head.sun { color: var(--stamp); }
+.cal-cell {
+  position: relative; display: flex; flex-direction: column; align-items: stretch;
+  min-height: 82px; padding: 6px 6px 8px;
+  border: 0; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); border-radius: 0;
+  background: none; text-align: left; cursor: pointer;
+}
+.cal-cell:nth-child(7n) { border-right: 0; }
+.cal-cell:hover { background: var(--sunk); }
+.cal-cell:focus-visible { outline-offset: -3px; z-index: 1; }
+.cal-cell.empty { cursor: default; background: none; }
+.cal-num { font: 500 13px/1.2 var(--figures); color: var(--ink-2); }
+.is-sun .cal-num { color: var(--stamp); }
+.today .cal-num { align-self: flex-start; padding: 0 6px; margin-left: -2px; border-radius: 99px; background: var(--ink); color: var(--paper); }
+.cal-code { margin-top: 2px; font: 700 20px/1.2 var(--figures); overflow: hidden; }
+.cal-time { font: 500 12px/1.3 var(--figures); color: var(--ink-2); }
+.cal-cell.off .cal-code { font-weight: 500; color: var(--ink-2); }
+.cal-cell.unknown, .cal-cell.pending { background: var(--stamp-wash); }
+.cal-cell.pending .cal-code { font-size: 14px; line-height: 1.5; color: var(--stamp); }
+.cal-bar { position: relative; height: 6px; margin-top: auto; border-radius: 3px; background: var(--sunk); }
+.cal-bar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--tone); }
+.cal-cell:hover .cal-bar { background: var(--sheet); }
+
+.new-code { display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; margin-top: 12px; }
+.new-code b { font: 700 20px/1 var(--figures); }
+.new-code label { display: flex; align-items: center; gap: 6px; margin: 0; }
+.new-code .btn { grid-column: 3; }
+.new-code label { grid-column: 1 / 3; }
+@media (min-width: 640px) { .new-code { grid-template-columns: 56px 130px 130px auto auto; justify-content: start; } .new-code .btn, .new-code label { grid-column: auto; } }
+
+/* ── Day editor ── */
+dialog.sheet {
+  width: min(480px, 100%); max-height: 88vh; margin: auto; padding: 20px;
+  border: 1px solid var(--rule); border-radius: 18px;
+  background: var(--paper); color: var(--ink); overflow: auto;
+}
+dialog.sheet::backdrop { background: rgb(8 20 14 / .55); }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; }
+.cell-crop { position: relative; margin: 8px 0 4px; border: 1px solid var(--rule); border-radius: 10px; background: #fff; overflow: hidden; }
+.cell-crop img { position: relative; max-width: none; }
+.cell-crop::after { content: ''; position: absolute; top: 0; bottom: 0; left: 40%; width: 20%; border: 3px solid var(--green); border-radius: 8px; }
+.codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin: 14px 0; }
+.codes button { padding: 8px 10px; border: 1px solid var(--rule); border-bottom: 5px solid var(--tone); border-radius: 10px; background: var(--sheet); text-align: left; cursor: pointer; }
+.codes button b { display: block; font: 700 18px/1.2 var(--figures); }
+.codes button small { font-size: 12px; color: var(--ink-2); }
+.codes button[aria-pressed=true] { border-color: var(--ink); border-bottom-color: var(--tone); background: var(--sunk); }
+@media (max-width: 600px) {
+  dialog.sheet { width: 100%; max-width: none; margin: auto 0 0; border-radius: 18px 18px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* ── Step 3 ── */
+.event-list { border-top: 1px solid var(--rule); list-style: none; }
+.event-list li { display: grid; grid-template-columns: 92px 10px 52px 1fr; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--rule); font-family: var(--figures); }
+.event-list i { width: 10px; height: 10px; border-radius: 3px; background: var(--tone); }
+.event-list b { font-weight: 700; }
+.event-list .time { text-align: right; }
+.change-list { margin-top: 10px; list-style: none; max-height: 320px; overflow: auto; }
+.change-list li { padding: 6px 0; border-bottom: 1px solid var(--rule); }
+.change-list b { display: inline-block; min-width: 3em; }
+.change-list .removed b { color: var(--stamp); }
+.sync-log { display: grid; gap: 6px; }
+.sync-log-line.s-done { color: var(--green); }
+.sync-progress-bar { height: 8px; margin-top: 14px; border-radius: 4px; background: var(--sunk); overflow: hidden; }
+.sync-progress-fill { width: 0; height: 100%; background: var(--green); transition: width .3s ease; }
+
+.toast {
+  position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 99;
+  width: max-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 12px;
+  background: var(--ink); color: var(--paper); font-size: 15px; font-weight: 600;
+  transform: translate(-50%, 160%); visibility: hidden; transition: transform .25s ease, visibility .25s;
+}
+.toast.show { transform: translate(-50%, 0); visibility: visible; }
+.toast.error { background: var(--stamp); color: var(--paper); }
+footer { max-width: 760px; margin: 40px auto 0; padding: 0 20px; font-size: 13px; color: var(--ink-2); }
 
 @media (max-width: 600px) {
-  header { padding: 0 14px; }
-  main { padding: 20px 12px 0; }
-  .card { padding: 16px; }
-  h2 { font-size: 18px; }
-  .btn-row { flex-direction: column-reverse; }
-  .btn-row .btn { width: 100%; justify-content: center; }
-  .event-item { flex-wrap: wrap; gap: 4px 10px; }
-  .event-date { min-width: unset; width: 100%; font-size: 11px; }
-  .event-time { font-size: 11px; margin-left: auto; }
-  .calendar-grid { gap: 3px; }
-  .cal-cell { padding: 5px 4px; min-height: 58px; border-radius: 6px; }
-  .cal-code { font-size: 11px; padding: 2px 4px; min-width: 26px; }
-  .export-how { padding: 14px; }
-  .how-step { font-size: 12px; }
+  .top { padding-left: 16px; padding-right: 16px; gap: 6px; }
+  .brand { display: none; }
+  .steps { margin: 0 auto 0 -6px; }
+  main { padding: 24px 16px 0; }
+  .calendar-grid { margin: 0 -8px; }
+  #step2Btns .btn { flex: 1 1 40%; }
+  #step2Btns .btn-primary { flex-basis: 100%; }
+  .cal-cell { min-height: 78px; padding: 5px 4px 7px; }
+  .cal-code { font-size: 17px; }
+  .cal-time { font-size: 11px; }
 }
-/* Personal workflow: keep the monthly task prominent, settings quiet. */
-.eyebrow { color:var(--accent); font:500 10px var(--mono); letter-spacing:.18em; margin-bottom:12px; }
-.profile-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:-8px 0 22px; color:var(--text-dim); font-size:13px; line-height:1.7; }
-.text-button { border:0; background:none; color:var(--accent); cursor:pointer; font:inherit; padding:8px 0; text-decoration:none; flex-shrink:0; }
-.settings-btn { min-height:40px; padding:7px 12px; font-size:12px; }
-details > summary { cursor:pointer; font-size:15px; font-weight:500; padding:4px 0; color:var(--text); }
-details > summary span { font-size:12px; color:var(--text-dim); font-weight:400; margin-left:8px; }
-details[open] > summary { margin-bottom:24px; }
-.personal-settings .card { padding:16px 0; border:0; background:transparent; }
-.field-note { font-size:12px; line-height:1.7; color:var(--text-dim); margin-top:8px; }
-.clipboard-btn { width:100%; margin-top:14px; }
-.primary-action { margin:20px 0 28px; }
-.primary-action .btn { width:100%; min-height:54px; font-family:var(--sans); font-size:16px; letter-spacing:0; }
-.shortcut-guide { background:transparent; }
-.shortcut-guide p { margin:16px 0; font-size:13px; line-height:1.9; color:var(--text-dim); }
-.shortcut-guide .text-button { display:inline-block; margin-left:12px; }
-textarea { width:100%; padding:12px; background:var(--panel); color:var(--text); border:1px solid var(--border-hi); border-radius:8px; font:16px var(--sans); margin-bottom:12px; resize:vertical; }
-#pasteFallback { margin-top:16px; }
-.period-card .form-row.cols-2 { grid-template-columns:1fr 1fr; }
-.btn:focus-visible, summary:focus-visible, .text-button:focus-visible { outline:2px solid var(--accent); outline-offset:4px; }
-.scan-container img { max-height:360px; }
-@media(max-width:600px) {
-  main { padding-top:26px; }
-  h2 { font-size:26px; letter-spacing:-.03em; }
-  .card { padding:20px 16px; }
-  .profile-bar { align-items:flex-start; font-size:12px; }
-  input[type=text],input[type=password],input[type=time],select { font-size:16px; min-height:44px; }
-  .btn,.text-button,summary { min-height:44px; }
-  .btn-row { flex-wrap:wrap; }
-  #step2Btns .btn-primary { width:100%; order:-1; }
-  .cal-cell { min-height:70px; padding:8px 3px; }
-}
-@media(prefers-reduced-motion:reduce) {
-  *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 </style>
 </head>
 <body>
 
-<header>
-  <div class="brand"><div class="brand-dot"></div>班表 → 行事曆 <span class="ver-badge">v1.2.1</span></div>
-  <div class="step-nav">
-    <div class="step-dot active" id="nav1"><div class="num">1</div><span class="step-label">上傳</span></div>
-    <div class="step-connector"></div>
-    <div class="step-dot" id="nav2"><div class="num">2</div><span class="step-label">確認班別</span></div>
-    <div class="step-connector"></div>
-    <div class="step-dot" id="nav3"><div class="num">3</div><span class="step-label">匯出行事曆</span></div>
-  </div>
-  <button class="btn btn-ghost settings-btn" onclick="openPersonalSettings()" aria-label="開啟個人設定">設定</button>
+<header class="top">
+  <span class="brand">班表轉行事曆</span>
+  <ol class="steps" aria-label="進度">
+    <li class="active" id="nav1">1 選圖</li>
+    <li id="nav2">2 核對</li>
+    <li id="nav3">3 同步</li>
+  </ol>
+  <button class="link-btn" type="button" onclick="openPersonalSettings()">設定</button>
 </header>
 
 <main>
 
-<!-- ╔══════════════ STEP 1 ══════════════╗ -->
+<!-- ═════ 1 選圖 ═════ -->
 <section class="step-section active" id="s1">
-  <div class="eyebrow">YOUR MONTH, AT A GLANCE</div>
-  <h2>這個月，怎麼上班？</h2>
-  <p class="sub">選一張班表，核對後就能同步到行事曆。</p>
-  <div class="profile-bar"><span id="profileSummary">先設定在班表上的姓名。</span><button class="text-button" onclick="openPersonalSettings()">編輯設定</button></div>
-  <div class="notice hidden" id="shortcutArrival" role="status"><strong>已從分享捷徑開啟。</strong>點下方「匯入捷徑班表」，允許貼上即可接收圖片。</div>
-
-  <div id="restoreBanner" class="notice hidden" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
-    <span id="restoreMsg" style="flex:1;min-width:180px"></span>
-    <span style="display:flex;gap:8px">
-      <button class="btn btn-ghost" onclick="dismissDraft()" style="font-size:12px;padding:6px 12px">忽略</button>
-      <button class="btn btn-primary" onclick="resumeDraft()" style="font-size:12px;padding:6px 12px">恢復 →</button>
-    </span>
+  <h1 class="sr-only">選擇班表月份與圖片</h1>
+  <div class="month-pick">
+    <label class="sr-only" for="selMonth">月份</label>
+    <select id="selMonth">
+      <option value="1">1 月</option><option value="2">2 月</option><option value="3">3 月</option><option value="4">4 月</option>
+      <option value="5">5 月</option><option value="6">6 月</option><option value="7">7 月</option><option value="8">8 月</option>
+      <option value="9">9 月</option><option value="10">10 月</option><option value="11">11 月</option><option value="12">12 月</option>
+    </select>
+    <label class="sr-only" for="selYear">年份</label>
+    <select id="selYear"></select>
   </div>
+  <p class="note">點月份可以更換。圖片上有寫年月時，會以圖片為準。</p>
 
-  <div class="card">
-    <div class="card-title">上傳班表圖片</div>
-    <div class="notice">
-      請保留姓名與完整日期欄，使用原始截圖會更容易核對。
-    </div>
-    <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
-      <div class="icon">📋</div>
-      <h3>點擊或拖放班表圖片</h3>
-      <p>支援 PNG、JPG、WEBP 格式</p>
-    </div>
-    <div class="upload-preview" id="uploadPreview">
-      <img id="previewImg" src="" alt="班表預覽">
-      <div class="preview-label">✓ 已上傳</div>
-      <div class="preview-change" onclick="document.getElementById('fileInput').click()">更換圖片</div>
-    </div>
-    <input type="file" id="fileInput" accept="image/*">
-    <button class="btn btn-ghost clipboard-btn" id="importClipboardBtn" onclick="importClipboardImage()">匯入捷徑班表</button>
-    <div class="hidden" id="pasteFallback">
-      <label for="sharedImageText">若瀏覽器無法自動貼上，請長按下方欄位並選擇「貼上」</label>
-      <textarea id="sharedImageText" rows="2" placeholder="在這裡貼上捷徑準備的班表"></textarea>
-      <button class="btn btn-ghost" onclick="importSharedText(document.getElementById('sharedImageText').value)">匯入已貼上的班表</button>
+  <div class="notice hidden" id="shortcutArrival" role="status">已從分享捷徑開啟。按「貼上捷徑的班表」，允許貼上就能收到圖片。</div>
+  <div class="notice hidden" id="restoreBanner">
+    <span id="restoreMsg"></span>
+    <div class="actions">
+      <button class="btn" type="button" onclick="resumeDraft()">繼續上次的</button>
+      <button class="link-btn" type="button" onclick="dismissDraft()">捨棄</button>
     </div>
   </div>
 
-  <details class="card personal-settings" id="personalSettings" open>
-    <summary>個人設定 <span>只需設定一次</span></summary>
-  <div id="geminiSettings">
-    <div class="card-title">Gemini API 金鑰</div>
-    <div class="form-row">
-      <div>
-        <label for="geminiKey">API 金鑰（儲存在此瀏覽器）</label>
-        <div style="display:flex;gap:8px">
-          <input type="password" id="geminiKey" placeholder="AIzaSy..." autocomplete="off" style="flex:1;min-width:0">
-          <button onclick="toggleKeyVis()" class="btn btn-ghost" style="padding:10px 14px;flex-shrink:0;font-size:16px" title="顯示／隱藏">👁</button>
-          <button onclick="clearKey()" class="btn btn-ghost" style="padding:10px 14px;flex-shrink:0;font-size:16px" title="清除金鑰">🗑</button>
-        </div>
-        <p style="font-size:11px;color:var(--text-muted);margin-top:7px;font-family:var(--mono)">
-          前往 <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:none">Google AI Studio</a> 管理金鑰與額度
-        </p>
-        <p style="font-size:11px;color:var(--text-muted);margin-top:5px;line-height:1.5">
-          🔒 班表圖片與金鑰會直接傳送給 Google 進行辨識；Gemini 免費層的資料可能被 Google 用於改善產品。金鑰僅存於本裝置瀏覽器。
-        </p>
+  <button class="upload-zone" id="uploadZone" type="button" onclick="document.getElementById('fileInput').click()">
+    <strong>選一張班表圖片</strong>
+    <span>要看得到姓名，以及 1 號到月底的日期</span>
+  </button>
+  <div class="upload-preview" id="uploadPreview">
+    <img id="previewImg" alt="選好的班表">
+    <div><span class="note">圖片已就緒</span><button class="link-btn" type="button" onclick="document.getElementById('fileInput').click()">換一張</button></div>
+  </div>
+  <input type="file" id="fileInput" accept="image/*" hidden>
+  <div class="under-upload">
+    <button class="link-btn" id="importClipboardBtn" type="button" onclick="importClipboardImage()">貼上捷徑的班表</button>
+  </div>
+  <div class="hidden" id="pasteFallback">
+    <label for="sharedImageText">長按下方欄位，選「貼上」</label>
+    <textarea id="sharedImageText" rows="3" placeholder="從捷徑複製的班表資料"></textarea>
+    <button class="btn" type="button" onclick="importSharedText(document.getElementById('sharedImageText').value)">匯入</button>
+  </div>
+
+  <div class="who">
+    <span id="profileSummary">先設定你在班表上的姓名。</span>
+    <button class="link-btn" type="button" onclick="openPersonalSettings()">修改</button>
+  </div>
+  <button class="btn btn-primary btn-wide" id="startExtractionBtn" type="button" onclick="startExtraction()">辨識我的班表</button>
+
+  <details class="fold" id="personalSettings">
+    <summary>個人設定</summary>
+    <div class="fold-body">
+      <div class="field">
+        <label for="empName">你在班表上的姓名</label>
+        <input type="text" id="empName" placeholder="和班表上寫的一樣，例如 Wilson LIU" autocomplete="off" oninput="updateProfileSummary()">
       </div>
-    </div>
-  </div>
-
-  <div>
-    <div class="card-title">員工資訊</div>
-    <div class="form-row">
-      <div>
-        <label for="empName">您在班表上的姓名</label>
-        <input type="text" id="empName" placeholder="請輸入完整姓名，如：Wilson LIU">
+      <div class="field">
+        <label for="geminiModel">辨識模型</label>
+        <select id="geminiModel" onchange="updateProfileSummary()">
+          <option value="claude-sonnet-5-5">Claude Sonnet 5.5（建議）</option>
+          <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
+          <option value="gemini-3.6-flash">Gemini 3.6 Flash</option>
+          <option value="gemini-4-argon">Gemini 4 Argon</option>
+        </select>
+        <p class="note" id="sonnetSettings" hidden>只會傳送你那一列的班別和日期，其他人的班不會傳出去。</p>
       </div>
-    </div>
-    <div class="form-row">
-      <label for="geminiModel">辨識模型</label>
-      <select id="geminiModel" onchange="updateProfileSummary()">
-        <option value="claude-sonnet-5-5">Claude Sonnet 5.5 · 自動裁切</option>
-        <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
-        <option value="gemini-3.6-flash">Gemini 3.6 Flash · 保留版本</option>
-        <option value="gemini-4-argon">Gemini 4 Argon · 新版旗艦，費率較高</option>
-      </select>
-      <p class="field-note" id="sonnetSettings" hidden>Sonnet 只接收指定員工的班別及日期表頭。</p>
-    </div>
-    <div class="form-row" id="sonnetAccessSettings" hidden>
-      <div>
+      <div class="field" id="sonnetAccessSettings" hidden>
         <label for="sonnetAccessCode">班表存取碼</label>
         <input type="password" id="sonnetAccessCode" autocomplete="off" oninput="updateProfileSummary()">
       </div>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="card-title" onclick="toggleShiftEditor()" style="cursor:pointer;justify-content:space-between">
-      <span style="display:flex;align-items:center;gap:8px">班別時間設定（進階）</span>
-      <span id="shiftCaret" style="font-family:var(--mono);color:var(--text-dim)">▸</span>
-    </div>
-    <div id="shiftEditorBody" class="hidden">
-      <div class="notice">
-        設定每個班別代碼對應的上下班時間。<strong>休假</strong>類（如 RO、AL）勾選「休假」即不建立行程。修改後按「儲存設定」保存於本裝置。
+      <div class="field" id="geminiSettings" hidden>
+        <label for="geminiKey">Gemini API 金鑰</label>
+        <div class="with-button">
+          <input type="password" id="geminiKey" autocomplete="off" oninput="updateProfileSummary()">
+          <button class="btn" type="button" onclick="toggleKeyVis()">顯示</button>
+          <button class="btn" type="button" onclick="clearKey()">清除</button>
+        </div>
+        <p class="note">金鑰只存在這台裝置。使用 Gemini 時，整張班表圖片會傳給 Google；免費層的資料可能被 Google 用來改善產品。<a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">取得金鑰</a></p>
       </div>
-      <div id="shiftRows"></div>
-      <button class="btn btn-ghost mt-12" onclick="addShiftRow()" style="font-size:13px">＋ 新增班別</button>
-      <div class="btn-row">
-        <button class="btn btn-ghost" onclick="resetShiftPresets()">回復預設</button>
-        <button class="btn btn-primary" onclick="saveShiftPresets()">儲存設定</button>
-      </div>
+      <button class="btn btn-primary" type="button" onclick="savePersonalSettings()">儲存個人設定</button>
     </div>
-  </div>
-
-    <button class="btn btn-primary" onclick="savePersonalSettings()">儲存個人設定</button>
   </details>
 
-  <div class="card period-card">
-    <div class="card-title">班表月份</div>
-    <div class="form-row cols-2">
-      <div><label for="selYear">年份</label><select id="selYear"></select></div>
-      <div><label for="selMonth">月份</label><select id="selMonth">
-        <option value="1">1 月</option><option value="2">2 月</option><option value="3">3 月</option><option value="4">4 月</option>
-        <option value="5">5 月</option><option value="6">6 月</option><option value="7">7 月</option><option value="8">8 月</option>
-        <option value="9">9 月</option><option value="10">10 月</option><option value="11">11 月</option><option value="12">12 月</option>
-      </select></div>
+  <details class="fold" id="shiftSettings" ontoggle="if (this.open) renderShiftEditor()">
+    <summary>班別時間</summary>
+    <div class="fold-body">
+      <p class="note">設定每個代碼的上下班時間。勾選「休假」的代碼不會加進行事曆。</p>
+      <div id="shiftRows"></div>
+      <div class="actions">
+        <button class="btn btn-primary" type="button" onclick="saveShiftPresets()">儲存班別時間</button>
+        <button class="btn" type="button" onclick="addShiftRow()">新增班別</button>
+        <button class="link-btn" type="button" onclick="resetShiftPresets()">回復預設</button>
+      </div>
     </div>
-    <p class="field-note">先選預期月份；圖片上有清楚的年月時，會以辨識結果帶入，並提醒你核對。</p>
-  </div>
-  <div class="btn-row primary-action">
-    <button class="btn btn-primary" id="startExtractionBtn" onclick="startExtraction()">辨識我的班表 →</button>
-  </div>
-  <details class="card shortcut-guide"><summary>從 iPhone 照片直接分享班表</summary>
-    <p>安裝捷徑後，在「照片」選一張班表 → 分享 →「班表轉行事曆」→ 回到工具點「匯入捷徑班表」。</p>
-    <a class="btn btn-ghost" href="./shortcuts/班表轉行事曆.shortcut">下載分享捷徑</a>
-    <a class="text-button" href="./shortcuts/使用說明.html" target="_blank" rel="noopener noreferrer">安裝與使用說明 ↗</a>
-    <p class="field-note">也可以在 Safari 分享選單選「加入主畫面」，下次從桌面開啟。捷徑會覆寫剪貼簿。按下辨識後，頁面才會將班表資料傳給所選的辨識服務。</p>
+  </details>
+
+  <details class="fold">
+    <summary>從 iPhone 照片直接分享</summary>
+    <div class="fold-body">
+      <p>安裝捷徑後，在「照片」選一張班表，點分享，再點「班表轉行事曆」。回到這裡按「貼上捷徑的班表」就會帶入圖片。</p>
+      <div class="actions">
+        <a class="btn" href="./shortcuts/班表轉行事曆.shortcut">下載分享捷徑</a>
+        <a class="btn" href="./shortcuts/使用說明.html" target="_blank" rel="noopener noreferrer">看安裝說明</a>
+      </div>
+      <p class="note">捷徑會覆寫剪貼簿。按下辨識之前，圖片不會離開這台裝置。</p>
+    </div>
   </details>
 </section>
 
-<!-- ╔══════════════ STEP 2 ══════════════╗ -->
+<!-- ═════ 2 核對 ═════ -->
 <section class="step-section" id="s2">
-  <h2>確認班別</h2>
-  <p class="sub">請核對 AI 辨識的結果是否正確。點擊任何日期格子可直接修改班別代碼。</p>
+  <h1>核對班別</h1>
+  <p class="lead">和原圖對一遍，點日期可以修改。</p>
   <div class="notice hidden" id="detectedPeriodNotice" role="status"></div>
 
-  <div class="card">
-    <div class="card-title">班表圖片</div>
-    <div class="scan-container" id="scanContainer">
-      <img id="scanImg" src="" alt="">
-      <div class="scan-line" id="scanLine"></div>
-      <div class="scan-overlay" id="scanOverlay">
-        <div class="scan-badge">AI 正在辨識中…</div>
+  <div class="block">
+    <div class="row-strip hidden" id="rowStrip"></div>
+    <details class="fold" id="fullImage" open>
+      <summary>整張原圖</summary>
+      <div class="fold-body">
+        <div class="scan-container" id="scanContainer">
+          <img id="scanImg" alt="班表原圖">
+          <div class="scan-overlay" id="scanOverlay"></div>
+          <div class="scan-line" id="scanLine"></div>
+        </div>
       </div>
-    </div>
+    </details>
   </div>
 
-  <div class="card" id="resultCard">
-    <div id="loadingState" class="loading-state">
-      <div class="spinner"></div>
-      <div class="loading-text">ANALYZING SCHEDULE</div>
-      <div class="loading-sub" id="loadingDetail">正在辨識班表…</div>
-    </div>
+  <div class="block" id="resultCard">
+    <div id="loadingState" class="loading-state" role="status"><span id="loadingDetail">正在辨識班表…</span></div>
 
     <div id="resultContent" class="hidden">
-      <div class="card-title">
-        <span id="resultMonthLabel"></span>
-        <span id="resultName" style="color:var(--text-dim);font-weight:400;letter-spacing:0;margin-left:8px"></span>
+      <div id="validateWarn" class="notice warn hidden"><span id="validateMsg"></span><div class="actions hidden" id="reviewActions"><button class="btn" type="button" onclick="openNextReview()">逐日核對</button></div></div>
+      <div id="unknownWarn" class="notice warn hidden">
+        <span>這些代碼還沒有上下班時間，設定後才能同步：<b id="unknownList"></b></span>
+        <div id="unknownForms"></div>
       </div>
-      <div class="stats-row" id="statsRow"></div>
-      <div id="validateWarn" class="warn-notice hidden">
-        <strong>⚠ 辨識可能有誤：</strong><span id="validateMsg"></span>
-        — 請於下方日曆核對並點格子修正。
-      </div>
-      <div id="unknownWarn" class="warn-notice hidden">
-        <strong>⚠ 發現未知代碼：</strong><span id="unknownList"></span>
-        — 這些代碼不在班別設定中，<strong>必須先處理才能同步</strong>。請點格子改為已知代碼，或
-        <span onclick="openShiftEditor()" style="color:var(--accent);cursor:pointer;text-decoration:underline">加入班別設定</span>。
+      <div class="cal-top block">
+        <div><div class="cal-month" id="resultMonthLabel"></div><p class="note" id="resultName"></p></div>
+        <div class="tally" id="statsRow"></div>
       </div>
       <div class="calendar-grid" id="calendarGrid"></div>
-      <p class="text-dim mt-12" style="font-size:11px">💡 點擊任何班別格子可直接修改代碼，按 Enter 確認，Esc 取消</p>
     </div>
 
     <div id="notFoundContent" class="hidden">
-      <div class="card-title" id="extractionErrorTitle" style="color:var(--red)">找不到此員工</div>
-      <p style="font-size:13px;color:var(--text-dim)" id="notFoundMsg"></p>
-      <p class="field-note" id="manualRowHint" hidden>在上方原圖點選員工姓名列的中央，再按「重新辨識」。</p>
-      <p id="billingHelp" class="hidden mt-12" style="font-size:13px;line-height:1.7;color:var(--text-dim)">
-        請前往 <a href="https://ai.studio/projects" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Google AI Studio 專案與帳務管理 ↗</a>，
-        確認目前 API 金鑰所屬專案的帳務帳戶與預付餘額。補足額度後再按「重新辨識」；若改用其他有可用額度的專案，請回上傳頁更換金鑰。同一個餘額耗盡的帳務帳戶下，更換金鑰仍無法恢復。
-      </p>
+      <h2 id="extractionErrorTitle">找不到這個姓名</h2>
+      <p id="notFoundMsg"></p>
+      <p id="billingHelp" class="note hidden">請到 <a href="https://ai.studio/projects" target="_blank" rel="noopener noreferrer">Google AI Studio 專案與帳務管理</a> 確認這把金鑰所屬專案的預付餘額，補足後再重新辨識。同一個帳務帳戶下換金鑰沒有用，要改用其他有額度的專案。</p>
       <div id="availableNames"></div>
+      <div class="actions hidden" id="positionActions">
+        <button class="btn hidden" type="button" id="fixNameBtn" onclick="openPersonalSettings()">修改姓名</button>
+        <button class="btn" type="button" id="openLocatorBtn" onclick="openLocator()">在圖上點出位置</button>
+      </div>
+    </div>
+
+    <div id="locator" class="hidden">
+      <h2 id="locatorHint" aria-live="polite"></h2>
+      <p class="note">圖片可以左右捲動，點在格子中央就好。</p>
+      <div class="locator-view" id="locatorView"><div class="locator-stage" id="locatorStage"><img id="locatorImg" alt="點選位置用的班表原圖"><div id="locatorPins"></div></div></div>
+      <div class="actions">
+        <button class="btn btn-primary" type="button" id="locatorDone" onclick="confirmLocator()" disabled>用這些位置辨識</button>
+        <button class="btn" type="button" onclick="resetLocator()">重點一次</button>
+        <button class="btn" type="button" onclick="zoomLocator(1.35)">放大</button>
+        <button class="btn" type="button" onclick="zoomLocator(1 / 1.35)">縮小</button>
+      </div>
     </div>
   </div>
 
-  <div class="btn-row hidden" id="step2Btns">
-    <button class="btn btn-ghost" onclick="goToStep(1)">← 重新上傳</button>
-    <button class="btn btn-ghost" onclick="reExtract()">🔄 重新辨識</button>
-    <button class="btn btn-primary" id="confirmExtractionBtn" onclick="goToStep(3)" disabled>確認，匯出行事曆 →</button>
+  <div class="actions hidden" id="step2Btns">
+    <button class="btn btn-primary" id="confirmExtractionBtn" type="button" onclick="goToStep(3)" disabled>班別正確，下一步</button>
+    <button class="btn" type="button" onclick="reExtract()">重新辨識</button>
+    <button class="btn" type="button" onclick="goToStep(1)">回上一步</button>
   </div>
 </section>
 
-<!-- ╔══════════════ STEP 3 ══════════════╗ -->
+<!-- ═════ 3 同步 ═════ -->
 <section class="step-section" id="s3">
-  <h2>同步行事曆</h2>
-  <p class="sub">先比對當月班次，確認變更後再同步；只更新本工具建立的行程。</p>
+  <h1>同步到行事曆</h1>
+  <p class="lead" id="exportStats"></p>
 
-  <div class="card">
-    <div class="card-title">班次摘要</div>
-    <div class="stats-row" id="exportStats"></div>
-    <div class="event-list" id="eventPreview"></div>
-    <p class="text-dim mt-12" style="font-size:11px" id="moreEventsNote"></p>
-  </div>
-
-  <div class="card" id="syncCard">
-    <!-- Idle -->
-    <div id="syncIdle" style="text-align:center">
-      <button class="btn btn-green" id="syncBtn" onclick="syncToGoogle()" style="width:100%;max-width:420px">
-        ↑ 同步到 Google 日曆
-      </button>
-      <p style="font-size:11px;color:var(--text-muted);margin-top:10px;font-family:var(--mono)">
-        只更新本工具建立的班次，不影響其他行程 · 可選擇要寫入的行事曆
-      </p>
-      <button class="btn btn-ghost mt-12" onclick="downloadIcs()" style="font-size:12px;padding:8px 18px">
-        ⤓ 改用 .ics 下載（OAuth 無法使用時）
-      </button>
+  <div class="block" id="syncCard">
+    <div id="syncIdle">
+      <button class="btn btn-primary btn-wide" id="syncBtn" type="button" onclick="syncToGoogle()">同步到 Google 日曆</button>
+      <p class="note" style="margin-top:10px">下一步會先列出變更讓你確認。只會動到這個工具建立的班次，其他行程不受影響。</p>
+      <button class="link-btn" type="button" onclick="downloadIcs()">改為下載 .ics 檔</button>
     </div>
-    <!-- Summary (diff confirm) -->
-    <div id="syncSummary" class="hidden" style="text-align:center">
-      <p style="font-size:13px;color:var(--text-dim);margin-bottom:12px">本次同步將變更下列班次（其他行程不受影響）</p>
-      <div class="stats-row" id="summaryStats" style="justify-content:center"></div>
-      <div style="display:flex;gap:10px;justify-content:center;margin-top:16px">
-        <button class="btn btn-ghost" onclick="resetSyncUI()" style="font-size:13px;padding:8px 20px">取消</button>
-        <button class="btn btn-green" id="applyBtn" onclick="applyDiff()" style="font-size:13px;padding:8px 24px">套用變更 →</button>
+    <div id="syncPicker" class="hidden field">
+      <label for="calendarSelect">要寫入哪個日曆？</label>
+      <select id="calendarSelect"></select>
+      <div class="actions">
+        <button class="btn btn-primary" type="button" onclick="confirmCalendarAndSync()">比對班次</button>
+        <button class="btn" type="button" onclick="resetSyncUI()">取消</button>
       </div>
     </div>
-    <!-- Picker -->
-    <div id="syncPicker" class="hidden" style="text-align:center">
-      <p style="font-size:13px;color:var(--text-dim);margin-bottom:12px">選擇要寫入的 Google 日曆</p>
-      <select id="calendarSelect" style="width:100%;max-width:420px;padding:10px 14px;background:var(--card2);border:1px solid var(--border-hi);border-radius:8px;color:var(--text);font-size:14px;font-family:var(--sans);outline:none;cursor:pointer;appearance:none"></select>
-      <div style="display:flex;gap:10px;justify-content:center;margin-top:16px">
-        <button class="btn btn-ghost" onclick="resetSyncUI()" style="font-size:13px;padding:8px 20px">取消</button>
-        <button class="btn btn-green" onclick="confirmCalendarAndSync()" style="font-size:13px;padding:8px 24px">確認同步 →</button>
+    <div id="syncSummary" class="hidden">
+      <h2 id="summaryStats"></h2>
+      <p class="notice warn hidden" id="summaryWarn"></p>
+      <ul class="change-list" id="summaryList"></ul>
+      <div class="actions">
+        <button class="btn btn-primary" id="applyBtn" type="button" onclick="applyDiff()">套用變更</button>
+        <button class="btn" type="button" onclick="resetSyncUI()">取消</button>
       </div>
     </div>
-    <!-- Progress -->
-    <div id="syncProgress" class="hidden">
+    <div id="syncProgress" class="hidden" role="status">
       <div class="sync-log" id="syncLog"></div>
-      <div class="sync-progress-bar">
-        <div class="sync-progress-fill" id="syncFill"></div>
+      <div class="sync-progress-bar"><div class="sync-progress-fill" id="syncFill"></div></div>
+    </div>
+    <div id="syncError" class="hidden">
+      <div class="notice warn" id="syncErrorMsg" role="alert"></div>
+      <div class="actions">
+        <button class="btn btn-primary" type="button" onclick="resetSyncUI()">再試一次</button>
+        <button class="btn" type="button" onclick="downloadIcs()">改為下載 .ics 檔</button>
       </div>
     </div>
-    <!-- Done -->
-    <div id="syncDone" class="hidden sync-result">
-      <div class="big">✓</div>
-      <p id="syncDoneMsg"></p>
-      <button class="btn btn-ghost mt-16" onclick="resetSyncUI()" style="font-size:12px;padding:8px 18px">重新同步</button>
+    <div id="syncDone" class="hidden">
+      <div class="notice" id="syncDoneMsg" role="status"></div>
+      <div class="actions"><button class="btn" type="button" onclick="resetSyncUI()">再同步一次</button></div>
     </div>
   </div>
 
-  <div class="btn-row">
-    <button class="btn btn-ghost" onclick="goToStep(2)">← 返回修改</button>
-    <button class="btn btn-ghost" onclick="goToStep(1)">重新開始</button>
+  <div class="block">
+    <h2>會加進行事曆的班次</h2>
+    <ul class="event-list" id="eventPreview"></ul>
+  </div>
+
+  <div class="actions">
+    <button class="btn" type="button" onclick="goToStep(2)">回去修改</button>
+    <button class="btn" type="button" onclick="goToStep(1)">讀另一張班表</button>
   </div>
 </section>
 
 </main>
-<div class="toast" id="toast"></div>
+<footer><span class="ver-badge">v2.0.0</span></footer>
 
-<script src="./schedule-crop.js"></script>
+<dialog class="sheet" id="daySheet" aria-labelledby="daySheetTitle">
+  <div class="sheet-head">
+    <h2 id="daySheetTitle"></h2>
+    <button class="link-btn" type="button" onclick="document.getElementById('daySheet').close()">關閉</button>
+  </div>
+  <div class="cell-crop hidden" id="daySheetCrop"></div>
+  <div class="codes" id="daySheetCodes"></div>
+  <label for="daySheetInput">其他代碼</label>
+  <div class="with-button">
+    <input type="text" id="daySheetInput" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false">
+    <button class="btn" type="button" onclick="applyTypedCode()">套用</button>
+  </div>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="./schedule-crop.js?v=2.0.0"></script>
 <script>
 // ═══════════════════════════════════════════════
 //  CONFIG
@@ -716,8 +638,11 @@ const S = {
   schedule: [],
   imageDataUrl: null,
   cropSource: null,
-  selectedRow: null,
-  selectingRow: false,
+  selectedRow: null,   // 手動選的姓名列（原圖高度比例）
+  manual: null,        // 手動點的 1 號與月底位置
+  strip: null,         // 自己那一列的三張裁圖
+  locatorPoints: {},
+  locatorZoom: 1,
   reviewDates: [],
   draftImage: null,
 };
@@ -760,13 +685,9 @@ const S = {
   });
   document.getElementById('fileInput').addEventListener('change', e => {
     if (e.target.files[0]) handleImageFile(e.target.files[0]);
+    e.target.value = ''; // 讓同一張圖可以再選一次
   });
-  document.getElementById('scanImg').addEventListener('click', e => {
-    if (!S.selectingRow || S.extracting) return;
-    const image = e.currentTarget.getBoundingClientRect();
-    S.selectedRow = (e.clientY - image.top) / image.height;
-    document.getElementById('manualRowHint').textContent = '已選取員工列，請按「重新辨識」。';
-  });
+  document.getElementById('locatorStage').addEventListener('click', placeLocatorPoint);
 
   // 未完成草稿恢復
   checkDraft();
@@ -785,8 +706,8 @@ function updateProfileSummary() {
   document.getElementById('sonnetSettings').hidden = !sonnet;
   document.getElementById('sonnetAccessSettings').hidden = !sonnet || !HOSTED_SONNET_ENDPOINT;
   document.getElementById('profileSummary').textContent = name && (sonnet ? !missingSonnetAccess() : hasKey)
-    ? `${name} · 已記住個人設定，選圖就能開始。`
-    : sonnet ? (HOSTED_SONNET_ENDPOINT ? '先設定姓名與班表存取碼。' : '先設定在班表上的姓名。') : '先設定姓名與 Gemini 金鑰，之後只需選圖。';
+    ? `要找的姓名：${name}`
+    : sonnet ? (HOSTED_SONNET_ENDPOINT ? '先設定你的姓名與班表存取碼。' : '先設定你在班表上的姓名。') : '先設定你的姓名與 Gemini 金鑰。';
 }
 
 function openPersonalSettings() {
@@ -853,7 +774,7 @@ function importSharedText(text) {
 // ═══════════════════════════════════════════════
 function goToStep(n) {
   if (n === 3 && (S.extracting || document.getElementById('confirmExtractionBtn').disabled)) {
-    toast('請先成功辨識班表並核對結果', 'error');
+    toast('請先完成辨識並核對每一天', 'error');
     return;
   }
   document.querySelectorAll('.step-section').forEach((s, i) => s.classList.toggle('active', i + 1 === n));
@@ -864,7 +785,7 @@ function goToStep(n) {
     else if (i === n) el.classList.add('active');
   }
   if (n === 3) buildExportPreview();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.scrollTo({ top: 0 });
 }
 
 // ═══════════════════════════════════════════════
@@ -882,7 +803,8 @@ function handleImageFile(file) {
   S.imageDataUrl = null;
   S.cropSource = null;
   S.selectedRow = null;
-  S.selectingRow = false;
+  S.manual = null;
+  S.strip = null;
   S.reviewDates = [];
   S.schedule = [];
   S.unknownCodes = [];
@@ -966,6 +888,7 @@ async function startExtraction() {
   if (!name) { openPersonalSettings(); toast('請輸入您在班表上的姓名', 'error'); return; }
 
   if (S.empName !== name) S.selectedRow = null;
+  if (S.year !== year || S.month !== month) S.manual = null;
   S.empName = name;
   S.year = year;
   S.month = month;
@@ -995,10 +918,13 @@ async function runExtraction() {
   S.schedule = [];
   S.unknownCodes = [];
   S.reviewDates = [];
-  S.selectingRow = false;
+  S.strip = null;
   const model = selectedModel();
-  document.getElementById('manualRowHint').hidden = true;
-  document.getElementById('loadingDetail').textContent = model === SONNET_MODEL ? '正在找出姓名列並核對日期表頭…' : 'Gemini 正在從左至右掃描您的班表…';
+  renderStrip();
+  document.getElementById('locator').classList.add('hidden');
+  document.getElementById('positionActions').classList.add('hidden');
+  document.getElementById('availableNames').innerHTML = '';
+  document.getElementById('loadingDetail').textContent = model === SONNET_MODEL ? '正在讀取圖片…' : 'Gemini 正在讀取整張班表…';
   document.getElementById('detectedPeriodNotice').classList.add('hidden');
   saveDraft();
   document.getElementById('loadingState').classList.remove('hidden');
@@ -1057,10 +983,11 @@ async function runExtraction() {
   };
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), EXTRACTION_TIMEOUT_MS);
+  let timeout = setTimeout(() => controller.abort(), EXTRACTION_TIMEOUT_MS);
+  const restartTimeout = () => { clearTimeout(timeout); timeout = setTimeout(() => controller.abort(), EXTRACTION_TIMEOUT_MS); };
   try {
     if (model === SONNET_MODEL) {
-      const parsed = await extractWithSonnet(controller.signal);
+      const parsed = await extractWithSonnet(controller.signal, restartTimeout);
       renderResult(parsed);
       return;
     }
@@ -1100,19 +1027,17 @@ async function runExtraction() {
   } catch (err) {
     document.getElementById('loadingState').classList.add('hidden');
     document.getElementById('notFoundContent').classList.remove('hidden');
-    document.getElementById('extractionErrorTitle').textContent = '班表辨識失敗';
-    const message = err.name === 'AbortError' ? '辨識逾時（90 秒），請稍後重試或改用較小、清晰的班表截圖。'
-      : err instanceof TypeError ? '無法連線至辨識服務，請檢查網路或伺服器後重試。' : err.message;
-    document.getElementById('notFoundMsg').textContent = '發生錯誤：' + message;
-    document.getElementById('availableNames').innerHTML = '';
-    document.getElementById('step2Btns').classList.remove('hidden');
-    if (err.selectRow) {
-      S.selectingRow = true;
+    document.getElementById('extractionErrorTitle').textContent =
+      err.needsRow ? '哪一列是你？' : err.wrongName ? '姓名不一樣' : err.needsPosition ? '需要你指出位置' : '班表辨識失敗';
+    document.getElementById('notFoundMsg').textContent = err.name === 'AbortError' ? '等了 90 秒還沒完成，辨識逾時。請檢查網路後重新辨識。'
+      : err instanceof TypeError ? '無法連線到辨識服務，請檢查網路後重新辨識。' : err.message;
+    if (err.needsPosition) {
       S.selectedRow = null;
-      const hint = document.getElementById('manualRowHint');
-      hint.textContent = '在上方原圖點選員工姓名列的中央，再按「重新辨識」。';
-      hint.hidden = false;
+      renderRowChoices(err.candidates);
+      document.getElementById('fixNameBtn').classList.toggle('hidden', !err.wrongName);
+      document.getElementById('positionActions').classList.remove('hidden');
     }
+    document.getElementById('step2Btns').classList.remove('hidden');
   } finally {
     clearTimeout(timeout);
     S.extracting = false;
@@ -1121,23 +1046,34 @@ async function runExtraction() {
   }
 }
 
-async function extractWithSonnet(signal) {
+async function extractWithSonnet(signal, restartTimeout = () => {}) {
   if (missingSonnetAccess()) throw new Error('請回個人設定輸入班表存取碼。');
-  const { segments, days, year, month } = await window.ScheduleCrop.prepare(S.cropSource || S.imageDataUrl, S.empName, { selectedRow: S.selectedRow, signal });
-  if (days !== new Date(year || S.year, month || S.month, 0).getDate()) {
-    throw new Error(`原圖有 ${days} 個日期欄，請回上傳頁核對所選年月。`);
+  const daysIn = (year, month) => new Date(year, month, 0).getDate();
+  const { segments, days, year, month, matchedName, nameIsExact } = await window.ScheduleCrop.prepare(S.cropSource || S.imageDataUrl, S.empName, {
+    selectedRow: S.selectedRow, manual: S.manual, expectedDays: daysIn(S.year, S.month), signal,
+    onProgress: text => { document.getElementById('loadingDetail').textContent = text; },
+  });
+  const expected = daysIn(year || S.year, month || S.month);
+  if (days !== expected) {
+    throw Object.assign(new Error(`圖片上有 ${days} 天，但 ${month || S.month} 月有 ${expected} 天。請回上一步確認月份；月份沒錯的話，請在圖上點出位置。`), { needsPosition: true });
   }
-  document.getElementById('loadingDetail').textContent = 'Sonnet 正在辨識裁切後的班別…';
+  S.strip = segments;
+  renderStrip();
+  document.getElementById('loadingDetail').textContent = '正在讀取每天的班別…';
+  restartTimeout(); // 下載字庫與定位的時間不佔用辨識請求的時限
   const headers = { 'Content-Type': 'application/json' };
   if (HOSTED_SONNET_ENDPOINT) headers.Authorization = `Bearer ${sonnetAccessCode()}`;
   const response = await fetch(HOSTED_SONNET_ENDPOINT || './api/sonnet', {
     method: 'POST', signal, headers,
-    body: JSON.stringify({ employee: S.empName, days, segments }),
+    body: JSON.stringify({ employee: S.empName, days, segments: segments.map(({ start, end, data }) => ({ start, end, data })) }),
   });
   const parsed = await response.json().catch(() => null);
-  if (!response.ok || !parsed?.found) throw new Error(parsed?.error || '無法取得 Sonnet 辨識結果，請稍後重試。');
+  if (response.status === 422) {
+    throw Object.assign(new Error(`圖上那一列的姓名和你設定的「${S.empName}」不同。這一列是你的話，把姓名改成和班表上一樣；不是的話，請在圖上點出位置。`), { needsPosition: true, wrongName: true });
+  }
+  if (!response.ok || !parsed?.found) throw new Error(parsed?.error || '無法取得辨識結果，請稍後重試。');
   S.reviewDates = parsed.reviewDates;
-  return { ...parsed, year, month };
+  return { ...parsed, year, month, rowNote: matchedName && !nameIsExact ? `姓名列讀到的是「${matchedName}」，請確認是你的班。` : '' };
 }
 
 function parseExtractionResponse(data) {
@@ -1195,16 +1131,16 @@ function renderResult(data) {
   document.getElementById('loadingState').classList.add('hidden');
 
   if (!data.found) {
-    document.getElementById('extractionErrorTitle').textContent = '找不到此員工';
+    document.getElementById('extractionErrorTitle').textContent = '找不到這個姓名';
     document.getElementById('notFoundContent').classList.remove('hidden');
-    document.getElementById('notFoundMsg').textContent = `找不到「${S.empName}」。班表中找到以下員工：`;
+    document.getElementById('notFoundMsg').textContent = `班表上找不到「${S.empName}」。請點選你的姓名：`;
     const el = document.getElementById('availableNames');
     el.innerHTML = '';
     const wrap = document.createElement('div');
     wrap.className = 'name-chips';
     (data.availableNames || []).forEach(n => {
-      const chip = document.createElement('div');
-      chip.className = 'name-chip';
+      const chip = document.createElement('button');
+      chip.type = 'button';
       chip.textContent = n;                       // textContent：不受 AI 回傳內容注入影響
       chip.addEventListener('click', () => pickName(n));
       wrap.appendChild(chip);
@@ -1226,8 +1162,8 @@ function renderResult(data) {
   }
   if (hasMonth) { S.month = data.month; document.getElementById('selMonth').value = S.month; }
   document.getElementById('detectedPeriodNotice').textContent = hasYear && hasMonth
-    ? `圖片判讀為 ${S.year} 年 ${S.month} 月，請對照原圖確認年月與班別，再匯出。`
-    : `圖片年月無法完整確認，目前使用 ${S.year} 年 ${S.month} 月。請核對；若不正確，返回修改月份並重新辨識。`;
+    ? `圖片上寫的是 ${S.year} 年 ${S.month} 月。${data.rowNote || ''}`
+    : `圖片上的年月無法完整確認，先當作 ${S.year} 年 ${S.month} 月。不對的話，請回上一步改月份再重新辨識。${data.rowNote || ''}`;
   document.getElementById('detectedPeriodNotice').classList.remove('hidden');
 
   const daysInMonth = new Date(S.year, S.month, 0).getDate();
@@ -1256,159 +1192,316 @@ function renderScheduleView(employeeLabel, daysDetected) {
   const daysInMonth = new Date(S.year, S.month, 0).getDate();
   const present = new Set(S.schedule.map(d => d.date));
 
-  const codeCounts = {};
-  S.schedule.forEach(d => { if (d.code) codeCounts[d.code] = (codeCounts[d.code] || 0) + 1; });
-  const workDays = S.schedule.filter(d => d.code && !SHIFT_PRESETS[d.code]?.skip && d.code !== '').length;
-  S.unknownCodes = [...new Set(S.schedule.map(d => d.code).filter(c => c && !SHIFT_PRESETS[c]))];
+  const tally = { early: 0, mid: 0, late: 0, off: 0 };
+  S.schedule.forEach(d => { const tone = d.code && shiftTone(d.code); if (tone in tally) tally[tone]++; });
+  document.getElementById('statsRow').innerHTML = Object.entries(tally)
+    .map(([tone, count]) => `<span class="${tone}">${TONE_NAMES[tone]} <b>${count}</b></span>`).join('');
 
-  document.getElementById('statsRow').innerHTML = `
-    <div class="stat-chip">共 <span class="val">${S.schedule.length}</span> 天</div>
-    <div class="stat-chip">班次 <span class="val">${workDays}</span> 天</div>
-    <div class="stat-chip">代碼 <span class="val">${Object.keys(codeCounts).length}</span> 種</div>
-  `;
-
-  document.getElementById('resultMonthLabel').textContent = `${S.year}年${S.month}月`;
-  document.getElementById('resultName').textContent = `— ${employeeLabel || S.empName}`;
+  document.getElementById('resultMonthLabel').textContent = `${S.month} 月`;
+  document.getElementById('resultName').textContent = `${S.year} 年，${employeeLabel}`;
 
   // 交叉驗證：天數完整性、AI 自報天數
   const missing = [];
-  for (let d = 1; d <= daysInMonth; d++) if (!present.has(d)) missing.push(d);
+  for (let d = 1; d <= daysInMonth; d++) if (!present.has(d) && !S.reviewDates.includes(d)) missing.push(d);
   const problems = [];
-  if (missing.length) problems.push(`缺少第 ${missing.join('、')} 天`);
   if (S.reviewDates.length) problems.push(`第 ${S.reviewDates.join('、')} 日須核對原圖後填入班別`);
+  if (missing.length) problems.push(`缺少第 ${missing.join('、')} 日`);
   if (typeof daysDetected === 'number' && daysDetected !== daysInMonth)
-    problems.push(`AI 判讀本月為 ${daysDetected} 天，實際應為 ${daysInMonth} 天`);
-  const vWarn = document.getElementById('validateWarn');
-  if (problems.length) {
-    document.getElementById('validateMsg').textContent = problems.join('；');
-    vWarn.classList.remove('hidden');
-  } else {
-    vWarn.classList.add('hidden');
-  }
+    problems.push(`圖片判讀為 ${daysDetected} 天，但這個月有 ${daysInMonth} 天`);
+  document.getElementById('validateMsg').textContent = problems.join('；');
+  document.getElementById('validateWarn').classList.toggle('hidden', !problems.length);
+  document.getElementById('reviewActions').classList.toggle('hidden', !S.reviewDates.length);
 
   recomputeUnknown();
   renderCalendar();
+  renderStrip();
   saveDraft();
 
   document.getElementById('loadingState').classList.add('hidden');
   document.getElementById('notFoundContent').classList.add('hidden');
+  document.getElementById('locator').classList.add('hidden');
   document.getElementById('resultContent').classList.remove('hidden');
   document.getElementById('step2Btns').classList.remove('hidden');
   document.getElementById('confirmExtractionBtn').disabled = S.reviewDates.length > 0;
 }
 
+// 只有自己那一列的裁圖；沒有裁圖（Gemini 或舊草稿）時改為展開整張原圖。
+function renderStrip() {
+  const strip = document.getElementById('rowStrip');
+  strip.innerHTML = '';
+  (S.strip || []).forEach(part => {
+    const img = document.createElement('img');
+    img.src = 'data:image/png;base64,' + part.data;
+    img.alt = `原圖 ${part.start} 到 ${part.end} 日`;
+    strip.appendChild(img);
+  });
+  strip.classList.toggle('hidden', !S.strip);
+  document.getElementById('fullImage').open = !S.strip;
+}
+
+// ── 班別的早晚與時間軸 ──
+const TONE_NAMES = { early: '早班', mid: '中班', late: '晚班', off: '休假' };
+const toMinutes = time => { const [h, m] = time.split(':').map(Number); return h * 60 + m; };
+// 下班時間不晚於上班時間，代表跨到隔天
+const isOvernight = cfg => toMinutes(cfg.end) <= toMinutes(cfg.start);
+
+function shiftTone(code) {
+  const cfg = SHIFT_PRESETS[code];
+  if (!cfg) return 'unknown';
+  if (cfg.skip || !cfg.start || !cfg.end) return 'off';
+  const start = toMinutes(cfg.start);
+  return start < 630 ? 'early' : start < 780 ? 'mid' : 'late';
+}
+
+function shiftRange() {
+  const shifts = Object.values(SHIFT_PRESETS).filter(cfg => !cfg.skip && cfg.start && cfg.end);
+  if (!shifts.length) return [0, 1440];
+  const from = Math.min(...shifts.map(cfg => toMinutes(cfg.start)));
+  return [from, Math.max(from + 60, ...shifts.map(cfg => toMinutes(cfg.end) + (isOvernight(cfg) ? 1440 : 0)))];
+}
+
 function renderCalendar() {
   const grid = document.getElementById('calendarGrid');
   grid.innerHTML = '';
-
-  // Day headers (Sun → Sat)
-  ['日','一','二','三','四','五','六'].forEach(d => {
-    const h = document.createElement('div');
-    h.className = 'cal-head'; h.textContent = d;
-    grid.appendChild(h);
+  DAY_NAMES.forEach((name, i) => {
+    const head = document.createElement('div');
+    head.className = 'cal-head' + (i === 0 ? ' sun' : '');
+    head.textContent = name;
+    grid.appendChild(head);
   });
 
   const firstDay = new Date(S.year, S.month - 1, 1).getDay(); // 0=Sun
   const daysInMonth = new Date(S.year, S.month, 0).getDate();
   const today = new Date();
-
-  // Empty leading cells
+  const [from, to] = shiftRange();
   for (let i = 0; i < firstDay; i++) {
-    const e = document.createElement('div');
-    e.className = 'cal-cell empty';
-    grid.appendChild(e);
+    const blank = document.createElement('div');
+    blank.className = 'cal-cell empty';
+    grid.appendChild(blank);
   }
 
   for (let d = 1; d <= daysInMonth; d++) {
-    const entry = S.schedule.find(s => s.date === d) || { date: d, code: '' };
-    const dow = new Date(S.year, S.month - 1, d).getDay();
+    const code = S.schedule.find(s => s.date === d)?.code || '';
+    const cfg = SHIFT_PRESETS[code];
+    const pending = S.reviewDates.includes(d);
+    const tone = pending ? 'pending' : code ? shiftTone(code) : 'blank';
+    const works = ['early', 'mid', 'late'].includes(tone);
+    const weekday = new Date(S.year, S.month - 1, d).getDay();
     const isToday = today.getFullYear() === S.year && today.getMonth() + 1 === S.month && today.getDate() === d;
 
-    const cell = document.createElement('div');
-    cell.className = 'cal-cell' +
-      (dow === 0 ? ' is-sun' : '') +
-      (dow === 6 ? ' is-sat' : '') +
-      (isToday ? ' today' : '');
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    cell.className = `cal-cell ${tone}` + (weekday === 0 ? ' is-sun' : '') + (isToday ? ' today' : '');
     cell.dataset.date = d;
+    cell.ariaLabel = `${S.month} 月 ${d} 日 週${DAY_NAMES[weekday]}，${pending ? '待核對' : works ? `${code}，${cfg.start} 到 ${cfg.end}` : code || '空白'}`;
 
-    const code = entry.code || '';
-    const cfg = SHIFT_PRESETS[code];
-    const isRest = cfg?.skip;
-    const isEmpty = !code;
-
-    let badgeHtml = '';
-    if (S.reviewDates.includes(d)) {
-      badgeHtml = '<div class="cal-code empty-code">待核對</div>';
-    } else if (isEmpty) {
-      badgeHtml = `<div class="cal-code empty-code">—</div>`;
-    } else if (isRest) {
-      badgeHtml = `<div class="cal-code rest">${escapeHtml(code)}</div>`;
-    } else {
-      const col = codeColor(code);
-      badgeHtml = `<div class="cal-code" style="background:${col}22;color:${col};border:1px solid ${col}44">${escapeHtml(code)}</div>`;
+    const add = (className, text) => {
+      const el = document.createElement('span');
+      el.className = className;
+      el.textContent = text;
+      cell.appendChild(el);
+      return el;
+    };
+    add('cal-num', d);
+    add('cal-code', pending ? '待核對' : code);
+    if (works) {
+      add('cal-time', cfg.start);
+      const bar = add('cal-bar', '');
+      const fill = document.createElement('i');
+      const start = toMinutes(cfg.start), end = toMinutes(cfg.end) + (isOvernight(cfg) ? 1440 : 0);
+      fill.style.left = `${(start - from) / (to - from) * 100}%`;
+      fill.style.width = `${(end - start) / (to - from) * 100}%`;
+      bar.appendChild(fill);
     }
-
-    // Time hint
-    let timeHint = '';
-    if (cfg && !cfg.skip && cfg.start) {
-      timeHint = `<div style="font-size:9px;color:var(--text-muted);margin-top:3px;font-family:var(--mono)">${cfg.start}</div>`;
-    }
-
-    cell.innerHTML = `<div class="cal-num">${d}</div>${badgeHtml}${timeHint}`;
-    cell.addEventListener('click', () => startCalEdit(cell, d));
+    cell.addEventListener('click', () => openDay(d));
     grid.appendChild(cell);
   }
 }
 
-function startCalEdit(cell, dateNum) {
-  if (cell.classList.contains('editing')) return;
-  const entry = S.schedule.find(s => s.date === dateNum);
-  const current = entry ? entry.code : '';
+// ── 修改單日班別 ──
+let editingDay = null;
 
-  cell.classList.add('editing');
-  const inp = document.createElement('input');
-  inp.className = 'cal-edit-input';
-  inp.type = 'text';
-  inp.value = current;
-  inp.maxLength = 5;
-  inp.style.textTransform = 'uppercase';
-  cell.appendChild(inp);
-  inp.focus();
-  inp.select();
+function openDay(date) {
+  editingDay = date;
+  const current = S.reviewDates.includes(date) ? null : S.schedule.find(s => s.date === date)?.code || '';
+  const weekday = DAY_NAMES[new Date(S.year, S.month - 1, date).getDay()];
+  document.getElementById('daySheetTitle').textContent = `${S.month} 月 ${date} 日 週${weekday}`;
 
-  function commit() {
-    if (!cell.classList.contains('editing')) return;
-    const val = inp.value.trim().toUpperCase();
-    if (entry) entry.code = val;
-    else if (val || S.reviewDates.includes(dateNum)) S.schedule.push({ date: dateNum, code: val });
-    S.reviewDates = S.reviewDates.filter(date => date !== dateNum);
-    cell.classList.remove('editing');
-    renderScheduleView();
+  // 原圖上的那一格，左右各留兩格方便對照
+  const crop = document.getElementById('daySheetCrop');
+  const part = (S.strip || []).find(item => item.cells && item.start <= date && date <= item.end);
+  crop.innerHTML = '';
+  crop.classList.toggle('hidden', !part);
+  if (part) {
+    const cell = part.cells.find(item => item.day === date);
+    const img = document.createElement('img');
+    img.src = 'data:image/png;base64,' + part.data;
+    img.alt = `原圖上 ${date} 日的班別`;
+    img.style.width = `${100 / (cell.w * 5)}%`;
+    img.style.marginLeft = `${-(cell.x - cell.w * 2) / (cell.w * 5) * 100}%`;
+    crop.appendChild(img);
   }
-  inp.addEventListener('blur', commit);
-  inp.addEventListener('keydown', e => {
-    if (e.key === 'Enter') { e.preventDefault(); inp.blur(); }
-    if (e.key === 'Escape') { cell.classList.remove('editing'); renderCalendar(); }
+
+  const codes = document.getElementById('daySheetCodes');
+  codes.innerHTML = '';
+  const option = (code, title, detail, tone) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = tone;
+    button.ariaPressed = String(current === code);
+    const name = document.createElement('b'), info = document.createElement('small');
+    name.textContent = title; info.textContent = detail;
+    button.append(name, info);
+    button.addEventListener('click', () => setDay(date, code));
+    codes.append(button);
+  };
+  Object.entries(SHIFT_PRESETS).forEach(([code, cfg]) => {
+    const tone = shiftTone(code);
+    option(code, code, tone === 'off' ? cfg.label : `${cfg.start}–${cfg.end}`, tone);
   });
+  option('', '空白', '沒有排班', 'off');
+  document.getElementById('daySheetInput').value = current && !SHIFT_PRESETS[current] ? current : '';
+  const sheet = document.getElementById('daySheet');
+  if (!sheet.open) sheet.showModal();
+  sheet.scrollTop = 0;
+}
+
+function setDay(date, code) {
+  const wasPending = S.reviewDates.includes(date);
+  const entry = S.schedule.find(s => s.date === date);
+  if (entry) entry.code = code;
+  else S.schedule.push({ date, code });
+  S.reviewDates = S.reviewDates.filter(day => day !== date);
+  renderScheduleView();
+  if (wasPending && S.reviewDates.length) openNextReview();
+  else document.getElementById('daySheet').close();
+}
+
+function applyTypedCode() {
+  const code = document.getElementById('daySheetInput').value.trim().toUpperCase();
+  if (!code) { toast('請輸入代碼，或點選「空白」', 'error'); return; }
+  setDay(editingDay, code);
+}
+
+function openNextReview() {
+  if (S.reviewDates.length) openDay(Math.min(...S.reviewDates));
+}
+
+// ── 手動定位：自動定位失敗時，由使用者在原圖點出日期與姓名 ──
+const LOCATOR_STEPS = [
+  { key: 'first', hint: () => '點日期列的「1」' },
+  { key: 'last', hint: () => `點日期列的「${new Date(S.year, S.month, 0).getDate()}」` },
+  { key: 'row', hint: () => '點你自己的姓名' },
+];
+
+function openLocator() {
+  document.getElementById('locatorImg').src = S.cropSource || S.imageDataUrl;
+  document.getElementById('locator').classList.remove('hidden');
+  document.getElementById('fullImage').open = false;
+  const view = document.getElementById('locatorView');
+  S.locatorZoom = Math.max(1, 1500 / view.clientWidth);
+  resetLocator();
+  document.getElementById('locator').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function resetLocator() {
+  S.locatorPoints = {};
+  zoomLocator(1);
+  document.getElementById('locatorView').scrollTo(0, 0);
+  updateLocator();
+}
+
+function zoomLocator(by) {
+  S.locatorZoom = Math.min(12, Math.max(1, S.locatorZoom * by));
+  document.getElementById('locatorStage').style.width = `${S.locatorZoom * 100}%`;
+}
+
+function updateLocator() {
+  const next = LOCATOR_STEPS.find(step => !S.locatorPoints[step.key]);
+  document.getElementById('locatorHint').textContent = next ? next.hint() : '三個位置都點好了';
+  document.getElementById('locatorDone').disabled = !!next;
+  const pins = document.getElementById('locatorPins');
+  pins.innerHTML = '';
+  Object.entries(S.locatorPoints).forEach(([key, point]) => {
+    const pin = document.createElement('div');
+    pin.className = 'pin ' + key;
+    pin.style.left = `${point.x * 100}%`;
+    pin.style.top = `${point.y * 100}%`;
+    pins.appendChild(pin);
+  });
+}
+
+function placeLocatorPoint(event) {
+  const next = LOCATOR_STEPS.find(step => !S.locatorPoints[step.key]);
+  if (!next || S.extracting) return;
+  const box = document.getElementById('locatorStage').getBoundingClientRect();
+  S.locatorPoints[next.key] = { x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height };
+  updateLocator();
+  // 點完「1」捲到月底，點完月底捲回姓名欄
+  const view = document.getElementById('locatorView');
+  if (next.key === 'first') view.scrollTo({ left: view.scrollWidth, behavior: 'smooth' });
+  if (next.key === 'last') view.scrollTo({ left: 0, behavior: 'smooth' });
+}
+
+function confirmLocator() {
+  const { first, last, row } = S.locatorPoints;
+  if (!first || !last || !row) return;
+  S.manual = { first, last };
+  S.selectedRow = row.y;
+  runExtraction();
+}
+
+function renderRowChoices(candidates) {
+  const wrap = document.getElementById('availableNames');
+  wrap.innerHTML = '';
+  if (!candidates?.length) return;
+  const list = document.createElement('div');
+  list.className = 'row-choices';
+  candidates.forEach(candidate => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    const img = document.createElement('img');
+    img.src = candidate.image;
+    img.alt = candidate.label;
+    button.appendChild(img);
+    button.addEventListener('click', () => { S.selectedRow = candidate.row; runExtraction(); });
+    list.appendChild(button);
+  });
+  wrap.appendChild(list);
 }
 
 function pickName(name) {
   document.getElementById('empName').value = name;
   S.empName = name;
+  S.selectedRow = null;
   localStorage.setItem('sched_name', name);
   goToStep(1);
 }
 
-// 重新計算未知代碼並更新警告（編輯格子或改班別設定後呼叫）
+// 重新計算未知代碼，並直接在核對畫面提供設定時間的欄位
 function recomputeUnknown() {
   S.unknownCodes = [...new Set((S.schedule || []).map(d => d.code).filter(c => c && !SHIFT_PRESETS[c]))];
-  const warnEl = document.getElementById('unknownWarn');
-  if (S.unknownCodes.length > 0) {
-    document.getElementById('unknownList').textContent = S.unknownCodes.join('、');
-    warnEl.classList.remove('hidden');
-  } else {
-    warnEl.classList.add('hidden');
-  }
+  document.getElementById('unknownList').textContent = S.unknownCodes.join('、');
+  document.getElementById('unknownWarn').classList.toggle('hidden', !S.unknownCodes.length);
+  const forms = document.getElementById('unknownForms');
+  forms.innerHTML = '';
+  S.unknownCodes.forEach(code => {
+    const form = document.createElement('div');
+    form.className = 'new-code';
+    form.innerHTML = `<b>${escapeHtml(code)}</b>
+      <input type="time" aria-label="${escapeHtml(code)} 上班時間"><input type="time" aria-label="${escapeHtml(code)} 下班時間">
+      <label><input type="checkbox"> 這是休假</label><button class="btn" type="button">儲存 ${escapeHtml(code)}</button>`;
+    if (form.querySelector) { // 測試環境沒有完整 DOM
+      const [start, end] = form.querySelectorAll('input[type=time]');
+      const skip = form.querySelector('input[type=checkbox]');
+      form.querySelector('button').addEventListener('click', () => {
+        if (!skip.checked && (!start.value || !end.value)) { toast(`請填 ${code} 的上下班時間，或勾選休假`, 'error'); return; }
+        savePresets({ ...SHIFT_PRESETS, [code]: { label: code, start: skip.checked ? '' : start.value, end: skip.checked ? '' : end.value, skip: skip.checked } });
+        toast(`${code} 已儲存`);
+      });
+    }
+    forms.appendChild(form);
+  });
 }
 
 // ═══════════════════════════════════════════════
@@ -1425,7 +1518,7 @@ function buildEvents() {
 
     const [sh, sm] = cfg.start.split(':').map(Number);
     const [eh, em] = cfg.end.split(':').map(Number);
-    const overnight = eh < sh || (eh === 0 && em === 0 && sh !== 0);
+    const overnight = isOvernight(cfg);
 
     const endDate = overnight
       ? new Date(S.year, S.month - 1, date + 1)
@@ -1449,58 +1542,40 @@ function buildEvents() {
 
 function buildExportPreview() {
   const events = buildEvents();
-
-  document.getElementById('exportStats').innerHTML = `
-    <div class="stat-chip">共 <span class="val">${events.length}</span> 個班次</div>
-    <div class="stat-chip">${S.year} 年 <span class="val">${S.month}</span> 月</div>
-    <div class="stat-chip">員工 <span class="val">${S.empName}</span></div>
-  `;
-
-  const show = events.slice(0, 10);
-  document.getElementById('eventPreview').innerHTML = show.map(ev => `
-    <div class="event-item">
-      <div class="event-date">${S.month}/${ev.date} (${DAY_NAMES[ev.jsDate.getDay()]})</div>
-      <div class="event-code" style="background:${codeColor(ev.code)}22;color:${codeColor(ev.code)}">${escapeHtml(ev.code)}</div>
-      <div class="event-label">${escapeHtml(ev.label)}</div>
-      <div class="event-time">${ev.startDisplay} — ${ev.endDisplay}</div>
-    </div>
-  `).join('');
-
-  document.getElementById('moreEventsNote').textContent =
-    events.length > 10 ? `… 還有 ${events.length - 10} 個班次` : '';
-
+  document.getElementById('exportStats').textContent = `${S.year} 年 ${S.month} 月，${S.empName}，共 ${events.length} 個班次`;
+  const list = document.getElementById('eventPreview');
+  list.innerHTML = events.map(ev => `<li class="${shiftTone(ev.code)}"><span>${S.month}/${ev.date} 週${DAY_NAMES[ev.jsDate.getDay()]}</span><i></i><b>${escapeHtml(ev.code)}</b><span class="time">${escapeHtml(ev.startDisplay)}–${escapeHtml(ev.endDisplay)}</span></li>`).join('');
   resetSyncUI();
-
-  // 未知代碼未處理時停用同步
-  const btn = document.getElementById('syncBtn');
-  if (S.unknownCodes && S.unknownCodes.length) {
-    btn.disabled = true;
-    btn.textContent = `⚠ 請先處理未知代碼：${S.unknownCodes.join('、')}`;
-  } else {
-    btn.disabled = false;
-    btn.textContent = '↑ 同步到 Google 日曆';
-  }
 }
 
 // ═══════════════════════════════════════════════
 //  GOOGLE CALENDAR SYNC
 // ═══════════════════════════════════════════════
 
+const SYNC_PANELS = ['syncIdle', 'syncPicker', 'syncSummary', 'syncProgress', 'syncError', 'syncDone'];
+function showSyncPanel(id) {
+  SYNC_PANELS.forEach(panel => document.getElementById(panel).classList.toggle('hidden', panel !== id));
+}
+
 function resetSyncUI() {
   const btn = document.getElementById('syncBtn');
-  if (btn) { btn.disabled = false; btn.textContent = '↑ 同步到 Google 日曆'; }
-  document.getElementById('syncIdle').classList.remove('hidden');
-  document.getElementById('syncPicker').classList.add('hidden');
-  document.getElementById('syncSummary').classList.add('hidden');
-  document.getElementById('syncProgress').classList.add('hidden');
-  document.getElementById('syncDone').classList.add('hidden');
+  const unknown = S.unknownCodes?.length;
+  btn.disabled = !!unknown;
+  btn.textContent = unknown ? `請先設定 ${S.unknownCodes.join('、')} 的時間` : '同步到 Google 日曆';
+  showSyncPanel('syncIdle');
   document.getElementById('syncLog').innerHTML = '';
   document.getElementById('syncFill').style.width = '0%';
   pendingSyncData = null;
   pendingDiff = null;
 }
 
-function logLine(id, mark, text, cls) {
+function showSyncError(err, hint = '') {
+  console.error(err);
+  document.getElementById('syncErrorMsg').textContent = (err instanceof TypeError ? '無法連線到 Google，請檢查網路。' : err.message) + hint;
+  showSyncPanel('syncError');
+}
+
+function logLine(id, text, cls) {
   const log = document.getElementById('syncLog');
   let el = document.getElementById('sl-' + id);
   if (!el) {
@@ -1509,20 +1584,27 @@ function logLine(id, mark, text, cls) {
     log.appendChild(el);
   }
   el.className = 'sync-log-line ' + (cls || '');
-  el.innerHTML = `<span class="s-mark">${mark}</span><span class="s-text">${text}</span>`;
+  el.textContent = text;
 }
 
 function getToken() {
   if (gToken && Date.now() < gToken.expiry - 60000) return Promise.resolve(gToken.token);
   return new Promise((resolve, reject) => {
+    if (typeof google === 'undefined' || !google.accounts?.oauth2) {
+      reject(new Error('Google 登入元件沒有載入，請檢查網路或內容阻擋器，重新整理後再試。'));
+      return;
+    }
     const client = google.accounts.oauth2.initTokenClient({
       client_id: OAUTH_CLIENT_ID,
       scope: OAUTH_SCOPE,
       callback: resp => {
-        if (resp.error) { reject(new Error('授權失敗：' + resp.error)); return; }
+        if (resp.error) { reject(new Error('Google 授權失敗：' + resp.error)); return; }
         gToken = { token: resp.access_token, expiry: Date.now() + resp.expires_in * 1000 };
         resolve(gToken.token);
       },
+      // 關掉或擋下授權視窗時不會觸發 callback
+      error_callback: err => reject(new Error(err?.type === 'popup_failed_to_open'
+        ? '瀏覽器擋下了 Google 授權視窗，請允許彈出式視窗後再試。' : 'Google 授權沒有完成，請再試一次。')),
     });
     client.requestAccessToken();
   });
@@ -1530,8 +1612,10 @@ function getToken() {
 
 // 列出當月「本工具建立」的事件（有標記，或舊版 description 以「班別代碼：」開頭）。私人行程一律不含。
 async function listToolEvents(token) {
-  const timeMin = new Date(S.year, S.month - 1, 1).toISOString();
-  const timeMax = new Date(S.year, S.month, 1).toISOString();
+  const monthKey = `${S.year}-${pad(S.month)}`;
+  const timeMin = `${monthKey}-01T00:00:00+08:00`;
+  const timeMax = `${S.month === 12 ? S.year + 1 : S.year}-${pad(S.month % 12 + 1)}-01T00:00:00+08:00`;
+  const taipeiDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' });
   const out = [];
   let pageToken = '';
 
@@ -1555,10 +1639,13 @@ async function listToolEvents(token) {
       const isLegacy = (e.description || '').startsWith('班別代碼：');
       if (!isTagged && !isLegacy) return; // 私人行程略過
 
+      // timeMin 比對的是結束時間，上個月最後一天的跨夜班也會列出，不屬於本月就略過
+      const startDate = e.start?.dateTime ? taipeiDate.format(new Date(e.start.dateTime)) : e.start?.date || '';
+      if (!startDate.startsWith(monthKey)) return;
+
       // 推得日期：標記優先，否則從事件開始時間
-      let day = priv?.day ? Number(priv.day) : null;
-      if (!day && e.start?.dateTime) day = new Date(e.start.dateTime).getDate();
-      out.push({ id: e.id, day, code: priv?.code || '', st: priv?.st || '', en: priv?.en || '', legacy: !isTagged });
+      const day = priv?.day ? Number(priv.day) : Number(startDate.slice(8));
+      out.push({ id: e.id, day, emp: priv?.emp || '', code: priv?.code || '', st: priv?.st || '', en: priv?.en || '', legacy: !isTagged });
     });
     pageToken = data.nextPageToken || '';
   } while (pageToken);
@@ -1594,7 +1681,7 @@ function diffEvents(existing, targets) {
     usedIds.add(cur.id);
     const same = !cur.legacy && cur.code === ev.code && cur.st === ev.rawStart && cur.en === ev.rawEnd;
     if (same) unchanged.push(ev);
-    else modify.push({ ev, id: cur.id });
+    else modify.push({ ev, id: cur.id, old: cur });
   });
 
   // 既有工具事件中，未對應到任何目標班次者 → 刪除（含當天已改休假/空白、舊版重複）
@@ -1669,28 +1756,22 @@ async function fetchRetry(url, opts, tries = 4) {
 }
 
 async function syncToGoogle() {
-  if (S.unknownCodes && S.unknownCodes.length) {
-    toast(`請先處理未知代碼：${S.unknownCodes.join('、')}`, 'error');
-    goToStep(2);
-    return;
-  }
+  if (S.unknownCodes?.length) { goToStep(2); return; }
   const events = buildEvents();
-  if (!events.length) { toast('沒有可同步的班次', 'error'); return; }
+  if (!events.length) { toast('這個月沒有可以同步的班次', 'error'); return; }
 
   const btn = document.getElementById('syncBtn');
   btn.disabled = true;
-  btn.textContent = '授權中…';
-
+  btn.textContent = '等待 Google 授權…';
   try {
     const token = await getToken();
-    btn.textContent = '載入行事曆…';
+    btn.textContent = '正在載入日曆…';
     const calendars = await fetchCalendarList(token);
+    if (!calendars.length) throw new Error('這個 Google 帳號沒有可以寫入的日曆。');
     pendingSyncData = { token, events };
     showCalendarPicker(calendars);
   } catch (err) {
-    toast(err.message + '（可改用下方 .ics 下載）', 'error');
-    btn.disabled = false;
-    btn.textContent = '↑ 同步到 Google 日曆';
+    showSyncError(err);
   }
 }
 
@@ -1713,13 +1794,12 @@ function showCalendarPicker(calendars) {
   calendars.forEach(c => {
     const opt = document.createElement('option');
     opt.value = c.id;
-    opt.textContent = c.summary + (c.primary ? ' （主要）' : '');
+    opt.textContent = c.summary + (c.primary ? '（主要）' : '');
     if (c.id === selectedCalendarId) opt.selected = true;
     else if (!selectedCalendarId && c.primary) opt.selected = true;
     select.appendChild(opt);
   });
-  document.getElementById('syncIdle').classList.add('hidden');
-  document.getElementById('syncPicker').classList.remove('hidden');
+  showSyncPanel('syncPicker');
 }
 
 async function confirmCalendarAndSync() {
@@ -1732,56 +1812,51 @@ async function confirmCalendarAndSync() {
   localStorage.setItem('sched_calendar_id', selectedCalendarId);
   const calName = select.options[select.selectedIndex]?.text || selectedCalendarId;
 
-  document.getElementById('syncPicker').classList.add('hidden');
-  document.getElementById('syncProgress').classList.remove('hidden');
-
+  showSyncPanel('syncProgress');
   try {
-    logLine('scan', '…', '分析既有班次差異…', 's-spin');
+    logLine('scan', '正在比對日曆上的班次…');
     const existing = await listToolEvents(token);
     const diff = diffEvents(existing, events);
-    logLine('scan', '✓',
-      `新增 ${diff.add.length}、修改 ${diff.modify.length}、刪除 ${diff.del.length}、不變 ${diff.unchanged.length}`,
-      's-done');
-
-    pendingDiff = { token, diff, calName };
-
     if (!diff.add.length && !diff.modify.length && !diff.del.length) {
-      // 全部相同，無需變更
-      document.getElementById('syncProgress').classList.add('hidden');
-      document.getElementById('syncDone').classList.remove('hidden');
-      document.getElementById('syncDoneMsg').textContent =
-        `${S.year}年${S.month}月 · 班次已是最新，無需變更（${calName}）`;
-      toast('✓ 已是最新，無需同步', 'success');
-      pendingDiff = null;
+      document.getElementById('syncDoneMsg').textContent = `「${calName}」上 ${S.month} 月的班次已經是最新的，不用更新。`;
+      showSyncPanel('syncDone');
       return;
     }
-
-    // 顯示摘要讓使用者確認
-    document.getElementById('syncProgress').classList.add('hidden');
-    document.getElementById('summaryStats').innerHTML = `
-      <div class="stat-chip">新增 <span class="val">${diff.add.length}</span></div>
-      <div class="stat-chip">修改 <span class="val">${diff.modify.length}</span></div>
-      <div class="stat-chip">刪除 <span class="val">${diff.del.length}</span></div>
-      <div class="stat-chip">不變 <span class="val">${diff.unchanged.length}</span></div>
-    `;
-    document.getElementById('syncSummary').classList.remove('hidden');
-
+    pendingDiff = { token, diff, calName };
+    renderDiff(diff);
+    showSyncPanel('syncSummary');
   } catch (err) {
-    logLine('err', '✗', err.message, 's-err');
-    setTimeout(resetSyncUI, 3000);
-    console.error(err);
+    showSyncError(err);
   }
+}
+
+function renderDiff(diff) {
+  document.getElementById('summaryStats').textContent =
+    `新增 ${diff.add.length}、修改 ${diff.modify.length}、刪除 ${diff.del.length}，${diff.unchanged.length} 天不變`;
+  const was = e => e.code ? `${e.code} ${e.st}–${e.en}` : '舊版行程';
+  const now = ev => `${ev.code} ${ev.startDisplay}–${ev.endDisplay}`;
+  const rows = [
+    ...diff.add.map(ev => ({ day: ev.date, kind: '新增', text: now(ev) })),
+    ...diff.modify.map(({ ev, old }) => ({ day: ev.date, kind: '修改', text: `${was(old)} 改為 ${now(ev)}` })),
+    ...diff.del.map(e => ({ day: e.day || 0, kind: '刪除', text: was(e) })),
+  ].sort((a, b) => a.day - b.day);
+  document.getElementById('summaryList').innerHTML = rows.map(row =>
+    `<li class="${row.kind === '刪除' ? 'removed' : ''}"><b>${row.kind}</b>${S.month}/${row.day || '？'}　${escapeHtml(row.text)}</li>`).join('');
+
+  const others = [...new Set([...diff.modify.map(m => m.old), ...diff.del].map(e => e.emp).filter(emp => emp && emp !== S.empName))];
+  const warn = document.getElementById('summaryWarn');
+  warn.textContent = others.length ? `日曆上有以「${others.join('、')}」名義建立的班次，也會被修改或刪除。如果那是別人的班，請取消並改選其他日曆。` : '';
+  warn.classList.toggle('hidden', !others.length);
 }
 
 async function applyDiff() {
   if (!pendingDiff) return;
   const { token, diff, calName } = pendingDiff;
   pendingDiff = null;
-
-  document.getElementById('syncSummary').classList.add('hidden');
-  document.getElementById('syncProgress').classList.remove('hidden');
+  showSyncPanel('syncProgress');
 
   const total = diff.add.length + diff.modify.length + diff.del.length;
+  const writes = diff.add.length + diff.modify.length;
   let done = 0;
   const tick = () => {
     done++;
@@ -1790,50 +1865,34 @@ async function applyDiff() {
 
   try {
     // 先新增／修改（成功後才刪除，避免中途失敗留下空窗）
-    if (diff.add.length || diff.modify.length) {
-      const w = diff.add.length + diff.modify.length;
-      logLine('write', '…', `寫入 0 / ${w} 個班次…`, 's-spin');
-      let n = 0;
-      for (const ev of diff.add)          { await createGoogleEvent(token, ev);        n++; tick(); logLine('write', '…', `寫入 ${n} / ${w} 個班次…`, 's-spin'); }
-      for (const m of diff.modify)        { await updateGoogleEvent(token, m.id, m.ev); n++; tick(); logLine('write', '…', `寫入 ${n} / ${w} 個班次…`, 's-spin'); }
-      logLine('write', '✓', `已寫入／更新 ${w} 個班次`, 's-done');
-    }
-
-    if (diff.del.length) {
-      logLine('del', '…', `刪除 ${diff.del.length} 個失效班次…`, 's-spin');
-      for (const e of diff.del) { await deleteGoogleEvent(token, e.id); tick(); }
-      logLine('del', '✓', `已刪除 ${diff.del.length} 個失效班次`, 's-done');
-    }
-
-    document.getElementById('syncFill').style.width = '100%';
-    await new Promise(r => setTimeout(r, 400));
-    document.getElementById('syncProgress').classList.add('hidden');
-    document.getElementById('syncDone').classList.remove('hidden');
+    logLine('scan', `正在更新「${calName}」`);
+    for (const ev of diff.add) { await createGoogleEvent(token, ev); tick(); logLine('write', `已寫入 ${done} / ${writes} 個班次`); }
+    for (const m of diff.modify) { await updateGoogleEvent(token, m.id, m.ev); tick(); logLine('write', `已寫入 ${done} / ${writes} 個班次`); }
+    for (const e of diff.del) { await deleteGoogleEvent(token, e.id); tick(); logLine('del', `已刪除 ${done - writes} / ${diff.del.length} 個舊班次`); }
     document.getElementById('syncDoneMsg').textContent =
-      `${S.year}年${S.month}月 · 新增 ${diff.add.length}／修改 ${diff.modify.length}／刪除 ${diff.del.length}（${calName}）`;
-    toast('✓ 同步完成', 'success');
+      `${S.month} 月班表已同步到「${calName}」：新增 ${diff.add.length}、修改 ${diff.modify.length}、刪除 ${diff.del.length}。`;
+    showSyncPanel('syncDone');
     clearDraft();
-
   } catch (err) {
-    logLine('err', '✗', err.message, 's-err');
-    setTimeout(resetSyncUI, 3000);
-    console.error(err);
+    showSyncError(err, done ? ` 已完成 ${done} / ${total} 筆，再試一次會從沒完成的地方接續。` : '');
   }
 }
 
 // ── .ics 備援：OAuth 無法使用時可下載匯入任何日曆 ──
 function downloadIcs() {
-  if (S.unknownCodes && S.unknownCodes.length) {
-    toast(`請先處理未知代碼：${S.unknownCodes.join('、')}`, 'error');
+  if (S.unknownCodes?.length) {
+    toast(`請先設定 ${S.unknownCodes.join('、')} 的時間`, 'error');
     goToStep(2);
     return;
   }
   const events = buildEvents();
-  if (!events.length) { toast('沒有可匯出的班次', 'error'); return; }
+  if (!events.length) { toast('這個月沒有可以匯出的班次', 'error'); return; }
 
   const dtstamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
-  const esc = s => String(s).replace(/([,;\\])/g, '\\$1');
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//elis-schedule//TW', 'CALSCALE:GREGORIAN'];
+  const esc = s => String(s).replace(/([,;\\])/g, '\\$1').replace(/\r?\n/g, '\\n');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//elis-schedule//TW', 'CALSCALE:GREGORIAN',
+    'BEGIN:VTIMEZONE', 'TZID:Asia/Taipei', 'BEGIN:STANDARD', 'DTSTART:19700101T000000',
+    'TZOFFSETFROM:+0800', 'TZOFFSETTO:+0800', 'TZNAME:CST', 'END:STANDARD', 'END:VTIMEZONE'];
   events.forEach(ev => {
     lines.push(
       'BEGIN:VEVENT',
@@ -1853,8 +1912,8 @@ function downloadIcs() {
   a.href = URL.createObjectURL(blob);
   a.download = `班表_${S.empName}_${S.year}${pad(S.month)}.ics`;
   document.body.appendChild(a); a.click(); a.remove();
-  URL.revokeObjectURL(a.href);
-  toast('✓ 已產生 .ics，開啟即可匯入日曆', 'success');
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000); // 太早釋放會讓 iPhone 下載失敗
+  toast('.ics 檔已下載，打開就能匯入日曆');
 }
 
 // ═══════════════════════════════════════════════
@@ -1868,19 +1927,6 @@ function escapeHtml(s) {
 }
 function fmtDt(y, mo, d, h, m) { return `${y}${pad(mo)}${pad(d)}T${pad(h)}${pad(m)}00`; }
 
-function codeColor(code) {
-  const map = {
-    'M8':'#f0a500','MA8':'#f5b830','M':'#f0a500','MC':'#ff8c42','MK':'#ffaa00','MA':'#ffc947',
-    'H':'#22d3a0','H8':'#1fc99a','HK':'#2de0ac',
-    'E':'#7c5cfc','EC':'#8b6cff','EF':'#9a7aff','E8':'#6b4feb',
-    'P':'#4da6ff','PF':'#60b0ff','PC':'#3d9ef0','PK':'#5ab8ff',
-    'RO':'#3a4a5a','CL':'#5a3a4a','AL':'#4a5a3a','SL':'#5a4a3a',
-  };
-  if (map[code]) return map[code];
-  let hash = 0;
-  for (let i = 0; i < code.length; i++) hash = code.charCodeAt(i) + ((hash << 5) - hash);
-  return `hsl(${((hash % 360) + 360) % 360}, 65%, 58%)`;
-}
 
 function toggleKeyVis() {
   const inp = document.getElementById('geminiKey');
@@ -1897,21 +1943,9 @@ function clearKey() {
 // ═══════════════════════════════════════════════
 //  SHIFT PRESET EDITOR
 // ═══════════════════════════════════════════════
-let shiftEditorBuilt = false;
-
-function toggleShiftEditor() {
-  const body = document.getElementById('shiftEditorBody');
-  const open = body.classList.toggle('hidden') === false;
-  document.getElementById('shiftCaret').textContent = open ? '▾' : '▸';
-  if (open && !shiftEditorBuilt) { renderShiftEditor(); shiftEditorBuilt = true; }
-}
-
 function renderShiftEditor() {
   const wrap = document.getElementById('shiftRows');
   wrap.innerHTML = '';
-  const head = document.createElement('div');
-  head.className = 'shift-head';
-  wrap.appendChild(head);
   Object.keys(SHIFT_PRESETS).forEach(code => wrap.appendChild(makeShiftRow(code, SHIFT_PRESETS[code])));
 }
 
@@ -1921,7 +1955,7 @@ function makeShiftRow(code, cfg) {
   row.className = 'shift-row';
 
   const mkField = (labelText, cls, type, value, ph, maxlen) => {
-    const f = document.createElement('div'); f.className = 'f ' + cls;
+    const f = document.createElement('label'); f.className = cls;
     const s = document.createElement('small'); s.textContent = labelText;
     const i = document.createElement('input'); i.type = type; i.value = value || '';
     if (ph) i.placeholder = ph; if (maxlen) i.maxLength = maxlen;
@@ -1939,65 +1973,50 @@ function makeShiftRow(code, cfg) {
   sk.appendChild(skcb); sk.appendChild(document.createTextNode('休假'));
   row.appendChild(sk);
 
-  const del = document.createElement('button'); del.className = 'del'; del.type = 'button';
-  del.textContent = '🗑'; del.title = '刪除'; del.onclick = () => row.remove();
+  const del = document.createElement('button'); del.className = 'link-btn'; del.type = 'button';
+  del.textContent = '刪除'; del.onclick = () => row.remove();
   row.appendChild(del);
   return row;
 }
 
-function addShiftRow(prefillCode) {
-  if (!shiftEditorBuilt) { renderShiftEditor(); shiftEditorBuilt = true; }
-  const row = makeShiftRow(prefillCode || '', null);
+function addShiftRow() {
+  const row = makeShiftRow('', null);
   document.getElementById('shiftRows').appendChild(row);
   row.querySelector('.sf-code').focus();
-  return row;
+}
+
+function savePresets(presets) {
+  try { localStorage.setItem('sched_shift_presets', JSON.stringify(presets)); }
+  catch (err) { toast('瀏覽器無法儲存設定，這次關閉後會失效', 'error'); }
+  SHIFT_PRESETS = presets;
+  if (S.schedule.length) renderScheduleView();
 }
 
 function saveShiftPresets() {
-  const rows = document.querySelectorAll('#shiftRows .shift-row');
   const out = {};
-  for (const row of rows) {
+  for (const row of document.querySelectorAll('#shiftRows .shift-row')) {
     const code = row.querySelector('.sf-code').value.trim().toUpperCase();
     if (!code) continue;
     if (out[code]) { toast(`代碼重複：${code}`, 'error'); return; }
     const skip = row.querySelector('.sf-skip').checked;
     const start = row.querySelector('.sf-start').value;
     const end = row.querySelector('.sf-end').value;
-    if (!skip && (!start || !end)) { toast(`${code} 需填上下班時間，或勾選休假`, 'error'); return; }
-    out[code] = {
-      label: row.querySelector('.sf-label').value.trim() || code,
-      start: skip ? '' : start,
-      end: skip ? '' : end,
-      skip,
-    };
+    if (!skip && (!start || !end)) { toast(`${code} 要填上下班時間，或勾選休假`, 'error'); return; }
+    out[code] = { label: row.querySelector('.sf-label').value.trim() || code, start: skip ? '' : start, end: skip ? '' : end, skip };
   }
-  if (!Object.keys(out).length) { toast('至少需保留一個班別', 'error'); return; }
-  localStorage.setItem('sched_shift_presets', JSON.stringify(out));
-  SHIFT_PRESETS = loadPresets();
-  toast('✓ 班別設定已儲存', 'success');
-  // 若已有辨識結果，重新驗證未知代碼與日曆
-  if (S.schedule && S.schedule.length) renderScheduleView();
+  if (!Object.keys(out).length) { toast('至少要留一個班別', 'error'); return; }
+  savePresets(out);
+  toast('班別時間已儲存');
 }
 
 function resetShiftPresets() {
   localStorage.removeItem('sched_shift_presets');
   SHIFT_PRESETS = loadPresets();
   renderShiftEditor();
-  if (S.schedule && S.schedule.length) renderScheduleView();
-  toast('已回復預設班別', 'success');
+  if (S.schedule.length) renderScheduleView();
+  toast('已回復預設班別');
 }
 
-// 從未知代碼警告開啟編輯器，並為每個未知代碼預建一列
-function openShiftEditor() {
-  openPersonalSettings();
-  const body = document.getElementById('shiftEditorBody');
-  if (body.classList.contains('hidden')) toggleShiftEditor();
-  (S.unknownCodes || []).forEach(code => {
-    const exists = [...document.querySelectorAll('#shiftRows .sf-code')].some(i => i.value.trim().toUpperCase() === code);
-    if (!exists) addShiftRow(code);
-  });
-  document.getElementById('shiftEditorBody').scrollIntoView({ behavior: 'smooth', block: 'center' });
-}
 
 // ═══════════════════════════════════════════════
 //  DRAFT (未完成草稿恢復)
@@ -2035,7 +2054,7 @@ function saveDraft() {
     localStorage.setItem('sched_draft', JSON.stringify(draft));
   } catch (e) { /* localStorage 滿或無法用時忽略 */ }
   // Store only the latest image on this device; API keys are never included.
-  const snapshot = { ...draft, imageDataUrl:S.imageDataUrl, cropSource:S.cropSource };
+  const snapshot = { ...draft, imageDataUrl:S.imageDataUrl, cropSource:S.cropSource, strip:S.strip };
   draftWriteQueue = draftWriteQueue.catch(() => {}).then(() => draftImageOperation('put', snapshot));
   draftWriteQueue.catch(() => {});
 }
@@ -2058,7 +2077,7 @@ async function checkDraft() {
   if (!d || (!d.schedule?.length && !S.draftImage?.imageDataUrl)) return;
   const b = document.getElementById('restoreBanner');
   document.getElementById('restoreMsg').textContent =
-    `偵測到上次未完成的班表（${d.year}年${d.month}月 · ${d.empName || '未命名'}），是否恢復？`;
+    `上次 ${d.year} 年 ${d.month} 月的班表還沒完成。`;
   b.classList.remove('hidden');
 }
 
@@ -2072,6 +2091,8 @@ function resumeDraft() {
   S.schedule = d.schedule || [];
   S.reviewDates = d.reviewDates || [];
   S.selectedRow = null;
+  S.manual = null;
+  S.strip = S.draftImage?.strip || null;
   S.employeeLabel = S.empName;
   if (S.draftImage?.imageDataUrl) {
     const url = S.draftImage.imageDataUrl;
