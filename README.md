@@ -2,7 +2,7 @@
 
 單人使用的靜態網頁工具：選取班表圖片，透過 Gemini 辨識自己的班次，核對後以差異同步更新 Google 日曆，或下載 ICS。
 
-正式網站：https://samwang38.github.io/
+正式網站：https://samwang38.github.io/schedule/
 
 ## 使用
 

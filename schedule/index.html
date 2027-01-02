@@ -1,0 +1,2191 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="我的班表">
+<meta name="referrer" content="no-referrer">
+<meta name="elis-sonnet-endpoint" id="sonnetEndpoint" content="https://elis-schedule-sonnet.samwang775.workers.dev/api/sonnet">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<title>班表轉行事曆</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+/* iOS grouped style: system fonts and colours, inset groups, translucent bars.
+   Shift colours follow the start time, so custom codes are coloured correctly too. */
+:root {
+  --bg: #f2f2f7;
+  --card: #ffffff;
+  --bar: rgb(242 242 247 / .72);
+  --fill: rgb(118 118 128 / .12);
+  --fill-press: rgb(118 118 128 / .22);
+  --thumb: #ffffff;
+  --label: #000000;
+  --label-2: #6a6a70;
+  --line: rgb(60 60 67 / .2);
+  --blue: #0071e3;
+  --blue-text: #0066cc;
+  --red: #ff3b30;
+  --red-text: #c9251b;
+  --red-wash: #ffebea;
+  --green: #34c759;
+  --early: #ff9500; --early-ink: #9a5200;
+  --mid: #30b0c7; --mid-ink: #0b6475;
+  --late: #5856d6; --late-ink: #403eb0;
+  --off: #c7c7cc;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --spring: cubic-bezier(.32, .72, 0, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000;
+    --card: #1c1c1e;
+    --bar: rgb(0 0 0 / .66);
+    --fill: rgb(118 118 128 / .26);
+    --fill-press: rgb(118 118 128 / .42);
+    --thumb: #636366;
+    --label: #ffffff;
+    --label-2: #a1a1a8;
+    --line: rgb(84 84 88 / .65);
+    --blue: #0a7aff;
+    --blue-text: #409cff;
+    --red: #ff453a;
+    --red-text: #ff6961;
+    --red-wash: #3a1917;
+    --green: #30d158;
+    --early: #ff9f0a; --early-ink: #ffb84d;
+    --mid: #40c8e0; --mid-ink: #6fd6e8;
+    --late: #7d7aff; --late-ink: #aaa8ff;
+    --off: #48484a;
+  }
+  /* sheets sit one level above the page */
+  dialog.sheet { --bg: #1c1c1e; --card: #2c2c2e; --bar: rgb(28 28 30 / .72); --off: #636366; }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden], .hidden { display: none !important; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 76px; }
+html:has(dialog[open]) { overflow: hidden; }
+body { min-height: 100dvh; background: var(--bg); color: var(--label); font: 17px/1.5 var(--font); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+button { border: 0; background: none; text-align: inherit; cursor: pointer; }
+button, summary, select { touch-action: manipulation; }
+a { color: var(--blue-text); }
+img { display: block; max-width: 100%; }
+ul, ol { list-style: none; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px !important; height: 1px; min-height: 0 !important; padding: 0 !important; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.chevron { flex: none; width: 8px; height: 13px; fill: none; stroke: var(--label-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
+
+/* ── Password screen ── */
+.gate { min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 8px; padding: 32px 24px 18vh; text-align: center; }
+.gate img { width: 88px; height: 88px; margin-bottom: 12px; border-radius: 20px; }
+.gate h1 { font-size: 28px; }
+.gate p { color: var(--label-2); font-size: 15px; }
+.gate form { width: min(340px, 100%); margin-top: 24px; display: grid; gap: 12px; }
+.gate input[type=password] { height: 52px; padding: 0 18px; border: 0; border-radius: 16px; background: var(--card); text-align: center; }
+.gate .gate-error { min-height: 1.5em; color: var(--red-text); }
+.gate form.wrong { animation: shake .36s ease-out; }
+@keyframes shake { 20% { transform: translateX(-10px); } 45% { transform: translateX(8px); } 70% { transform: translateX(-5px); } 100% { transform: none; } }
+
+/* ── Bar ── */
+.top {
+  position: sticky; top: 0; z-index: 20;
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 20px 8px;
+  background: var(--bar);
+  -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+}
+.brand { font-weight: 600; white-space: nowrap; }
+.top .link-btn { grid-column: 3; justify-self: end; }
+.segments { grid-column: 2; position: relative; display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; border-radius: 99px; background: var(--fill); }
+.segments button { position: relative; min-width: 76px; min-height: 36px; border-radius: 99px; text-align: center; font-size: 15px; font-weight: 500; }
+.segments button.active { font-weight: 600; }
+.segments button:active { opacity: .5; }
+.segments::before {
+  content: ''; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 3);
+  border-radius: 99px; background: var(--thumb); box-shadow: 0 2px 8px rgb(0 0 0 / .1), 0 0 1px rgb(0 0 0 / .16);
+  transition: transform .38s var(--spring);
+}
+.segments[data-step="2"]::before { transform: translateX(100%); }
+.segments[data-step="3"]::before { transform: translateX(200%); }
+
+main.page { max-width: 680px; margin: 0 auto; padding: 16px 20px 0; }
+.step-section { display: none; }
+.step-section.active { display: block; }
+h1 { font-size: 34px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; }
+h2 { font-size: 20px; line-height: 1.3; font-weight: 600; }
+.lead { margin-top: 4px; color: var(--label-2); }
+.note { font-size: 13px; line-height: 1.5; color: var(--label-2); }
+.block { margin-top: 28px; }
+.block > h2 { margin: 0 16px 10px; text-wrap: balance; }
+.block > p:not(.notice) { margin: 0 16px; }
+
+/* ── Inset groups ── */
+.group { margin-top: 20px; border-radius: 20px; background: var(--card); overflow: hidden; }
+.group + .note, .group + * + .note { margin: 8px 16px 0; }
+.row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; padding: 8px 16px; }
+.group > * + .row::before, #geminiSettings > .row::before, .group > * + details > summary::before, .event-list li + li::before, .change-list li + li::before {
+  content: ''; position: absolute; top: 0; left: 16px; right: 0; height: 1px; background: var(--line); transform: scaleY(.5);
+}
+button.row:active, summary.row:active { background: var(--fill); }
+.row-value { display: flex; align-items: center; gap: 8px; min-width: 0; margin-left: auto; color: var(--label-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row > label { flex: none; }
+.row input[type=text], .row input[type=password], .row > select { flex: 1; min-width: 0; min-height: 36px; border: 0; background: none; text-align: right; color: var(--label); outline: none; }
+.row > select { text-align-last: right; }
+.row:has(> input:focus-visible, > select:focus-visible) { box-shadow: inset 0 0 0 2px var(--blue); border-radius: 20px; }
+.row.danger, .link-btn.danger { color: var(--red-text); }
+.row.action { color: var(--blue-text); justify-content: flex-start; }
+.pick { appearance: none; -webkit-appearance: none; min-height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--fill); color: var(--label); cursor: pointer; }
+summary.row { cursor: pointer; list-style: none; }
+summary.row::-webkit-details-marker { display: none; }
+summary .chevron { transition: transform .3s var(--spring); }
+details[open] > summary .chevron { transform: rotate(90deg); }
+
+/* ── Buttons ── */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 50px; padding: 10px 22px; border-radius: 99px;
+  background: var(--fill); color: var(--blue-text); font-weight: 600; text-decoration: none;
+  transition: transform .3s var(--spring), opacity .2s;
+}
+.btn:active { transform: scale(.97); opacity: .8; transition-duration: .05s; }
+.btn-primary { background: var(--blue); color: #fff; }
+.btn:disabled { opacity: .4; transform: none; cursor: default; }
+.btn-wide { width: 100%; margin-top: 24px; }
+.link-btn { min-height: 44px; padding: 0 4px; color: var(--blue-text); white-space: nowrap; }
+.link-btn:active { opacity: .4; }
+.link-btn.strong { font-weight: 600; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.actions .btn { flex: 1 1 130px; }
+.actions .btn-primary { flex: 1 1 100%; }
+
+/* ── Messages ── */
+.notice { position: relative; margin-top: 16px; padding: 14px 16px 14px 48px; border-radius: 20px; background: var(--card); font-size: 15px; }
+.notice::before { content: 'i'; position: absolute; left: 15px; top: 14px; width: 22px; height: 22px; border-radius: 50%; background: var(--blue); color: #fff; font: 700 14px/22px var(--font); text-align: center; }
+.notice.warn::before { content: '!'; background: var(--red); }
+.notice.done::before { content: ''; background: var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6.5 11.5 3 3 6-7'/%3E%3C/svg%3E"); }
+.notice .actions { margin-top: 10px; }
+.notice .btn { flex: 0 1 auto; min-height: 40px; padding: 6px 18px; font-size: 15px; }
+
+/* ── 1 選圖 ── */
+.upload-zone { display: grid; justify-items: center; gap: 2px; width: 100%; padding: 36px 20px 32px; text-align: center; }
+.upload-zone svg { width: 44px; height: 44px; margin-bottom: 8px; fill: none; stroke: var(--blue-text); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.upload-zone strong { font-weight: 600; color: var(--blue-text); }
+.upload-zone span { color: var(--label-2); font-size: 15px; }
+.upload-zone:active, .upload-zone.drag-over { background: var(--fill); }
+.upload-preview { display: none; }
+.upload-preview img { width: 100%; max-height: 300px; object-fit: contain; background: var(--fill); }
+
+/* ── Settings fields ── */
+input[type=text], input[type=password], input[type=time] { width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 12px; background: var(--fill); font-size: 17px; }
+input[type=time] { -webkit-appearance: none; appearance: none; }
+.row input[type=text], .row input[type=password] { padding: 0; }
+label { font-size: 17px; }
+input[type=checkbox] { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 51px; height: 31px; border-radius: 99px; background: var(--fill-press); cursor: pointer; transition: background .25s; }
+input[type=checkbox]::before { content: ''; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / .2); transition: transform .3s var(--spring); }
+input[type=checkbox]:checked { background: var(--green); }
+input[type=checkbox]:checked::before { transform: translateX(20px); }
+
+.shift-row { position: relative; display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; align-items: end; padding: 14px 16px; }
+.shift-row + .shift-row { border-top: 8px solid var(--bg); }
+.shift-row small { display: block; margin-bottom: 3px; font-size: 13px; color: var(--label-2); }
+.shift-row .times { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.shift-row .foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
+.shift-row .skipwrap { display: flex; align-items: center; gap: 10px; }
+.sf-code { text-transform: uppercase; font-weight: 600; }
+.shift-row:has(.sf-skip:checked) .times { display: none; }
+
+/* ── 2 核對 ── */
+.scan-container { position: relative; overflow: hidden; background: var(--fill); }
+.scan-container img { width: 100%; max-height: 360px; object-fit: contain; }
+.scan-line { display: none; position: absolute; top: 0; bottom: 0; left: 0; width: 3px; background: var(--blue); box-shadow: 0 0 18px 4px color-mix(in srgb, var(--blue) 45%, transparent); animation: sweep 2.2s ease-in-out infinite alternate; }
+@keyframes sweep { to { left: calc(100% - 3px); } }
+.scan-overlay { display: none; }
+.scan-overlay.show { display: block; position: absolute; inset: 0; background: color-mix(in srgb, var(--card) 30%, transparent); }
+.row-strip { display: grid; gap: 8px; padding: 12px; }
+.row-strip img { width: 100%; border-radius: 8px; background: #fff; }
+.loading-state { padding: 20px 16px; color: var(--label-2); text-align: center; }
+
+.row-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin-top: 14px; }
+.row-choices button { min-height: 52px; padding: 10px 14px; border-radius: 14px; background: #fff; overflow: hidden; }
+.row-choices button:active { opacity: .5; }
+.row-choices img { width: 100%; height: 30px; object-fit: contain; object-position: left; }
+.name-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.name-chips button { min-height: 44px; padding: 8px 18px; border-radius: 99px; background: var(--card); color: var(--blue-text); }
+
+.locator-view { margin-top: 12px; max-height: 60vh; overflow: auto; border-radius: 16px; background: var(--fill); }
+.locator-stage { position: relative; cursor: crosshair; }
+.locator-stage img { width: 100%; max-width: none; }
+.pin { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border: 3px solid var(--red); border-radius: 50%; pointer-events: none; }
+.pin.row { left: 0 !important; display: block; width: 100%; height: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-top: 3px solid var(--red); border-radius: 0; }
+
+.cal-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; padding: 16px 16px 10px; }
+.cal-month { font-size: 28px; line-height: 1.2; font-weight: 700; }
+.tally { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 15px; color: var(--label-2); }
+.tally span::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--tone); }
+.tally b { font-weight: 600; color: var(--label); }
+.early { --tone: var(--early); --tone-ink: var(--early-ink); }
+.mid { --tone: var(--mid); --tone-ink: var(--mid-ink); }
+.late { --tone: var(--late); --tone-ink: var(--late-ink); }
+.off { --tone: var(--off); --tone-ink: var(--label-2); }
+.unknown, .pending { --tone: var(--red); --tone-ink: var(--red-text); }
+
+.calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 0 6px 8px; }
+.cal-head { padding: 4px 0 6px; text-align: center; font-size: 13px; font-weight: 500; color: var(--label-2); }
+.cal-cell { position: relative; display: flex; flex-direction: column; align-items: center; min-height: 84px; padding: 5px 2px 6px; border-radius: 12px; }
+.cal-cell::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: var(--line); transform: scaleY(.5); }
+.cal-cell:not(.empty):active { background: var(--fill); }
+.cal-num { min-width: 28px; height: 28px; border-radius: 50%; font-size: 17px; line-height: 28px; text-align: center; font-variant-numeric: tabular-nums; }
+.is-weekend .cal-num { color: var(--label-2); }
+.today .cal-num { background: var(--red); color: #fff; font-weight: 600; }
+.cal-code { width: calc(100% - 4px); margin-top: 3px; border-radius: 7px; font-size: 15px; line-height: 22px; font-weight: 600; text-align: center; overflow: hidden; background: color-mix(in srgb, var(--tone, transparent) 18%, transparent); color: var(--tone-ink); }
+.cal-cell.off .cal-code { background: none; font-weight: 500; }
+.cal-cell.blank .cal-code { visibility: hidden; }
+.cal-cell.pending .cal-code { font-size: 12px; }
+.cal-time { margin-top: 2px; font-size: 11px; line-height: 1.3; color: var(--label-2); font-variant-numeric: tabular-nums; }
+
+.new-code { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: center; margin-top: 12px; }
+.new-code b { grid-column: 1 / -1; font-size: 20px; }
+.new-code label { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+.new-code .btn { justify-self: end; }
+
+/* ── Sheets ── */
+dialog.sheet {
+  width: min(520px, 100%); max-width: none; max-height: min(88dvh, 820px); margin: auto; padding: 0 20px 24px;
+  border: 0; border-radius: 28px; background: var(--bg); color: var(--label); overflow: auto; overscroll-behavior: contain;
+  opacity: 0; transform: scale(.96);
+  transition: transform .4s var(--spring), opacity .25s, overlay .4s allow-discrete, display .4s allow-discrete;
+}
+dialog.sheet[open] { opacity: 1; transform: none; }
+dialog.sheet::backdrop { background: rgb(0 0 0 / 0); transition: background .3s, overlay .4s allow-discrete, display .4s allow-discrete; }
+dialog.sheet[open]::backdrop { background: rgb(0 0 0 / .36); }
+@starting-style {
+  dialog.sheet[open] { opacity: 0; transform: scale(.96); }
+  dialog.sheet[open]::backdrop { background: rgb(0 0 0 / 0); }
+}
+.sheet-head {
+  position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+  margin: 0 -20px; padding: 10px 20px; background: var(--bar);
+  -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+}
+.sheet-head h2 { grid-column: 2; font-size: 17px; }
+.sheet-head .link-btn { justify-self: start; }
+.sheet-head h2 + .link-btn { justify-self: end; }
+.sheet .group { margin-top: 12px; }
+.sheet .group ~ .group { margin-top: 24px; }
+.cell-crop { position: relative; margin-top: 4px; border-radius: 16px; background: #fff; overflow: hidden; }
+.cell-crop img { position: relative; max-width: none; }
+.cell-crop::after { content: ''; position: absolute; top: 0; bottom: 0; left: 40%; width: 20%; border: 3px solid var(--blue); border-radius: 10px; }
+.codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; margin: 16px 0; }
+.codes button { position: relative; min-height: 58px; padding: 8px 12px; border-radius: 14px; background: var(--card); transition: transform .3s var(--spring); }
+.codes button:active { transform: scale(.95); transition-duration: .05s; }
+.codes button::after { content: ''; position: absolute; top: 16px; right: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--tone); }
+.codes b { display: block; font-weight: 600; line-height: 1.35; }
+.codes small { font-size: 12px; color: var(--label-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.codes button[aria-pressed=true] { background: var(--blue); color: #fff; }
+.codes button[aria-pressed=true] small { color: #fff; }
+.codes button[aria-pressed=true]::after { background: #fff; }
+
+/* ── 3 同步 ── */
+.event-list li { position: relative; display: grid; grid-template-columns: 92px 4px 1fr auto; align-items: center; gap: 12px; min-height: 48px; padding: 6px 16px; }
+.event-list li > span:first-child { color: var(--label-2); font-size: 15px; }
+.event-list i { align-self: stretch; margin: 4px 0; border-radius: 2px; background: var(--tone); }
+.event-list b { font-weight: 600; }
+.event-list .time { font-variant-numeric: tabular-nums; }
+.change-list { max-height: 340px; overflow: auto; }
+.change-list li { position: relative; display: grid; grid-template-columns: 3em 3.4em 1fr; gap: 8px; padding: 11px 16px; font-size: 15px; }
+.change-list b { font-weight: 600; color: var(--blue-text); }
+.change-list .removed b { color: var(--red-text); }
+.sync-panel { padding: 20px 16px; }
+.sync-log { display: grid; gap: 4px; font-size: 15px; }
+.sync-progress-bar { height: 6px; margin-top: 14px; border-radius: 3px; background: var(--fill); overflow: hidden; }
+.sync-progress-fill { width: 0; height: 100%; border-radius: 3px; background: var(--blue); transition: width .3s ease; }
+
+.toast {
+  position: fixed; inset: calc(12px + env(safe-area-inset-top, 0px)) 0 auto; margin: 0 auto;
+  width: max-content; max-width: calc(100vw - 32px); padding: 13px 22px; border: 0; border-radius: 26px;
+  background: var(--card); color: var(--label); box-shadow: 0 8px 32px rgb(0 0 0 / .18), 0 0 1px rgb(0 0 0 / .3);
+  font-size: 15px; font-weight: 600; text-align: center; pointer-events: none;
+  opacity: 0; transform: translateY(-140%) scale(.9); visibility: hidden;
+  transition: transform .45s var(--spring), opacity .25s, visibility .45s;
+}
+.toast.show { opacity: 1; transform: none; visibility: visible; }
+.toast.error { color: var(--red-text); }
+footer { padding: 36px 20px calc(28px + env(safe-area-inset-bottom, 0px)); text-align: center; font-size: 13px; color: var(--label-2); }
+
+@media (hover: hover) {
+  .btn:hover:not(:disabled) { filter: brightness(1.06); }
+  button.row:hover, summary.row:hover, .upload-zone:hover, .cal-cell:not(.empty):hover { background: var(--fill); }
+}
+@media (max-width: 600px) {
+  .top { grid-template-columns: 1fr auto; padding-left: 16px; padding-right: 16px; }
+  .brand { display: none; }
+  .segments { grid-column: 1; max-width: 270px; }
+  .segments button { min-width: 0; }
+  .top .link-btn { grid-column: 2; }
+  main.page { padding: 12px 16px 0; }
+  dialog.sheet { width: 100%; max-height: 92dvh; margin: auto 0 0; padding: 0 16px calc(20px + env(safe-area-inset-bottom, 0px)); border-radius: 28px 28px 0 0; opacity: 1; transform: translateY(100%); }
+  .sheet-head { margin: 0 -16px; padding: 10px 16px; }
+  @starting-style { dialog.sheet[open] { opacity: 1; transform: translateY(100%); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition-property: opacity, background-color, overlay, display, visibility !important; scroll-behavior: auto !important; }
+  .toast { transform: none; }
+  dialog.sheet, dialog.sheet[open] { transform: none; }
+}
+@media (prefers-reduced-transparency: reduce) { .top, .sheet-head { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-contrast: more) { :root { --label-2: var(--label); --line: var(--label); } .top, .sheet-head { background: var(--bg); } }
+</style>
+</head>
+<body>
+
+<!-- ═════ 密碼 ═════ -->
+<section class="gate" id="gate" hidden>
+  <img src="./icon-192.png" alt="">
+  <h1>班表轉行事曆</h1>
+  <p>輸入密碼後，這台裝置會記住。</p>
+  <form id="gateForm" onsubmit="unlock(event)">
+    <input class="sr-only" type="text" autocomplete="username" value="班表轉行事曆" tabindex="-1" aria-hidden="true" readonly>
+    <input type="password" id="gatePassword" aria-label="密碼" placeholder="密碼" autocomplete="current-password" required>
+    <button class="btn btn-primary" type="submit" id="gateButton">進入</button>
+    <p class="gate-error" id="gateError" role="alert"></p>
+  </form>
+</section>
+
+<div id="app" hidden>
+<header class="top">
+  <span class="brand">班表轉行事曆</span>
+  <nav class="segments" id="segments" data-step="1" aria-label="步驟">
+    <button class="active" type="button" id="nav1" onclick="openStep(1)">選圖</button>
+    <button type="button" id="nav2" onclick="openStep(2)">核對</button>
+    <button type="button" id="nav3" onclick="openStep(3)">同步</button>
+  </nav>
+  <button class="link-btn" type="button" onclick="openPersonalSettings()">設定</button>
+</header>
+
+<main class="page">
+
+<!-- ═════ 1 選圖 ═════ -->
+<section class="step-section active" id="s1">
+  <h1>選擇班表</h1>
+
+  <div class="notice hidden" id="restoreBanner">
+    <span id="restoreMsg"></span>
+    <div class="actions">
+      <button class="btn" type="button" onclick="resumeDraft()">繼續上次的</button>
+      <button class="btn" type="button" onclick="dismissDraft()">捨棄</button>
+    </div>
+  </div>
+
+  <div class="group">
+    <button class="upload-zone" id="uploadZone" type="button" onclick="document.getElementById('fileInput').click()">
+      <svg viewBox="0 0 44 44" aria-hidden="true"><rect x="5" y="8" width="34" height="28" rx="6"/><circle cx="15" cy="17" r="3"/><path d="m6 32 9-8 6 5 9-10 9 9"/></svg>
+      <strong>選一張班表圖片</strong>
+      <span>要看得到姓名，以及 1 號到月底的日期</span>
+    </button>
+    <div class="upload-preview" id="uploadPreview">
+      <img id="previewImg" alt="選好的班表">
+      <button class="row action" type="button" onclick="document.getElementById('fileInput').click()">換一張圖片</button>
+    </div>
+  </div>
+  <input type="file" id="fileInput" accept="image/*" hidden>
+
+  <div class="group">
+    <div class="row">
+      <span>月份</span>
+      <span class="row-value">
+        <label class="sr-only" for="selYear">年份</label>
+        <select class="pick" id="selYear"></select>
+        <label class="sr-only" for="selMonth">月份</label>
+        <select class="pick" id="selMonth">
+          <option value="1">1 月</option><option value="2">2 月</option><option value="3">3 月</option><option value="4">4 月</option>
+          <option value="5">5 月</option><option value="6">6 月</option><option value="7">7 月</option><option value="8">8 月</option>
+          <option value="9">9 月</option><option value="10">10 月</option><option value="11">11 月</option><option value="12">12 月</option>
+        </select>
+      </span>
+    </div>
+    <button class="row" type="button" onclick="openPersonalSettings()">
+      <span>姓名</span><span class="row-value" id="profileSummary"></span>
+      <svg class="chevron" viewBox="0 0 8 13" aria-hidden="true"><path d="m1.5 1.5 5 5-5 5"/></svg>
+    </button>
+    <button class="row" type="button" onclick="openShiftSettings()">
+      <span>班別時間</span><span class="row-value" id="shiftSummary"></span>
+      <svg class="chevron" viewBox="0 0 8 13" aria-hidden="true"><path d="m1.5 1.5 5 5-5 5"/></svg>
+    </button>
+  </div>
+  <p class="note">圖片上有寫年月時，會以圖片為準。</p>
+
+  <button class="btn btn-primary btn-wide" id="startExtractionBtn" type="button" onclick="startExtraction()">辨識我的班表</button>
+</section>
+
+<!-- ═════ 2 核對 ═════ -->
+<section class="step-section" id="s2">
+  <h1>核對班別</h1>
+  <p class="lead">和原圖對一遍，點日期可以修改。</p>
+  <div class="notice hidden" id="detectedPeriodNotice" role="status"></div>
+
+  <div class="group">
+    <div class="row-strip hidden" id="rowStrip"></div>
+    <details id="fullImage" open>
+      <summary class="row"><span>整張原圖</span><svg class="chevron" viewBox="0 0 8 13" aria-hidden="true"><path d="m1.5 1.5 5 5-5 5"/></svg></summary>
+      <div class="scan-container" id="scanContainer">
+        <img id="scanImg" alt="班表原圖">
+        <div class="scan-overlay" id="scanOverlay"></div>
+        <div class="scan-line" id="scanLine"></div>
+      </div>
+    </details>
+  </div>
+
+  <div id="resultCard">
+    <div id="loadingState" class="loading-state" role="status"><span id="loadingDetail">正在辨識班表…</span></div>
+
+    <div id="resultContent" class="hidden">
+      <div id="validateWarn" class="notice warn hidden"><span id="validateMsg"></span><div class="actions hidden" id="reviewActions"><button class="btn" type="button" onclick="openNextReview()">逐日核對</button></div></div>
+      <div id="unknownWarn" class="notice warn hidden">
+        <span>這些代碼還沒有上下班時間，設定後才能同步：<b id="unknownList"></b></span>
+        <div id="unknownForms"></div>
+      </div>
+      <div class="group">
+        <div class="cal-top">
+          <div><div class="cal-month" id="resultMonthLabel"></div><p class="note" id="resultName"></p></div>
+          <div class="tally" id="statsRow"></div>
+        </div>
+        <div class="calendar-grid" id="calendarGrid"></div>
+      </div>
+    </div>
+
+    <div id="notFoundContent" class="hidden block">
+      <h2 id="extractionErrorTitle">找不到這個姓名</h2>
+      <p id="notFoundMsg"></p>
+      <p id="billingHelp" class="note hidden">請到 <a href="https://ai.studio/projects" target="_blank" rel="noopener noreferrer">Google AI Studio 專案與帳務管理</a> 確認這把金鑰所屬專案的預付餘額，補足後再重新辨識。同一個帳務帳戶下換金鑰沒有用，要改用其他有額度的專案。</p>
+      <div id="availableNames"></div>
+      <div class="actions hidden" id="positionActions">
+        <button class="btn hidden" type="button" id="fixNameBtn" onclick="openPersonalSettings()">修改姓名</button>
+        <button class="btn" type="button" id="openLocatorBtn" onclick="openLocator()">在圖上點出位置</button>
+      </div>
+    </div>
+
+    <div id="locator" class="hidden block">
+      <h2 id="locatorHint" aria-live="polite"></h2>
+      <p class="note">圖片可以左右捲動，點在格子中央就好。</p>
+      <div class="locator-view" id="locatorView"><div class="locator-stage" id="locatorStage"><img id="locatorImg" alt="點選位置用的班表原圖"><div id="locatorPins"></div></div></div>
+      <div class="actions">
+        <button class="btn btn-primary" type="button" id="locatorDone" onclick="confirmLocator()" disabled>用這些位置辨識</button>
+        <button class="btn" type="button" onclick="resetLocator()">重點一次</button>
+        <button class="btn" type="button" onclick="zoomLocator(1 / 1.35)">縮小</button>
+        <button class="btn" type="button" onclick="zoomLocator(1.35)">放大</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="actions hidden" id="step2Btns">
+    <button class="btn btn-primary" id="confirmExtractionBtn" type="button" onclick="goToStep(3)" disabled>班別正確，下一步</button>
+    <button class="btn" type="button" onclick="reExtract()">重新辨識</button>
+  </div>
+</section>
+
+<!-- ═════ 3 同步 ═════ -->
+<section class="step-section" id="s3">
+  <h1>同步到行事曆</h1>
+  <p class="lead" id="exportStats"></p>
+
+  <div id="syncCard">
+    <div id="syncIdle">
+      <button class="btn btn-primary btn-wide" id="syncBtn" type="button" onclick="syncToGoogle()">同步到 Google 日曆</button>
+      <div class="actions"><button class="btn" type="button" onclick="downloadIcs()">改為下載 .ics 檔</button></div>
+      <p class="note" style="margin:12px 16px 0">同步前會先列出變更讓你確認。只會動到這個工具建立的班次，其他行程不受影響。</p>
+    </div>
+    <div id="syncPicker" class="hidden">
+      <div class="group"><div class="row"><label for="calendarSelect">寫入日曆</label><select id="calendarSelect"></select></div></div>
+      <div class="actions">
+        <button class="btn btn-primary" type="button" onclick="confirmCalendarAndSync()">比對班次</button>
+        <button class="btn" type="button" onclick="resetSyncUI()">取消</button>
+      </div>
+    </div>
+    <div id="syncSummary" class="hidden block">
+      <h2 id="summaryStats"></h2>
+      <p class="notice warn hidden" id="summaryWarn"></p>
+      <div class="group"><ul class="change-list" id="summaryList"></ul></div>
+      <div class="actions">
+        <button class="btn btn-primary" id="applyBtn" type="button" onclick="applyDiff()">套用變更</button>
+        <button class="btn" type="button" onclick="resetSyncUI()">取消</button>
+      </div>
+    </div>
+    <div id="syncProgress" class="hidden group sync-panel" role="status">
+      <div class="sync-log" id="syncLog"></div>
+      <div class="sync-progress-bar"><div class="sync-progress-fill" id="syncFill"></div></div>
+    </div>
+    <div id="syncError" class="hidden">
+      <div class="notice warn" id="syncErrorMsg" role="alert"></div>
+      <div class="actions">
+        <button class="btn btn-primary" type="button" onclick="resetSyncUI()">再試一次</button>
+        <button class="btn" type="button" onclick="downloadIcs()">改為下載 .ics 檔</button>
+      </div>
+    </div>
+    <div id="syncDone" class="hidden">
+      <div class="notice done" id="syncDoneMsg" role="status"></div>
+      <div class="actions"><button class="btn" type="button" onclick="resetSyncUI()">再同步一次</button><button class="btn" type="button" onclick="goToStep(1)">讀另一張班表</button></div>
+    </div>
+  </div>
+
+  <div class="block">
+    <h2>會加進行事曆的班次</h2>
+    <div class="group"><ul class="event-list" id="eventPreview"></ul></div>
+  </div>
+</section>
+
+</main>
+<footer><span class="ver-badge">v2.1.1</span></footer>
+</div>
+
+<!-- ═════ 設定 ═════ -->
+<dialog class="sheet" id="personalSettings" aria-labelledby="settingsTitle">
+  <div class="sheet-head">
+    <button class="link-btn" type="button" onclick="closeSheet('personalSettings')">取消</button>
+    <h2 id="settingsTitle">設定</h2>
+    <button class="link-btn strong" type="button" onclick="savePersonalSettings()">完成</button>
+  </div>
+  <div class="group">
+    <div class="row"><label for="empName">姓名</label><input type="text" id="empName" placeholder="例如 Wilson LIU" autocomplete="off" spellcheck="false"></div>
+  </div>
+  <p class="note">要和班表上寫的一樣。</p>
+  <div class="group">
+    <div class="row"><label for="geminiModel">辨識模型</label>
+      <select id="geminiModel" onchange="updateProfileSummary()">
+        <option value="claude-sonnet-5-5">Claude Sonnet 5.5（建議）</option>
+        <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
+        <option value="gemini-3.6-flash">Gemini 3.6 Flash</option>
+        <option value="gemini-4-argon">Gemini 4 Argon</option>
+      </select>
+    </div>
+    <div id="geminiSettings" hidden>
+      <div class="row"><label for="geminiKey">Gemini 金鑰</label><input type="password" id="geminiKey" autocomplete="off"></div>
+      <div class="row"><button class="link-btn" type="button" onclick="toggleKeyVis()">顯示金鑰</button><button class="link-btn danger" type="button" onclick="clearKey()">清除金鑰</button></div>
+    </div>
+  </div>
+  <p class="note" id="sonnetSettings" hidden>不用金鑰。只會傳送你那一列的班別和日期，其他人的班不會傳出去。</p>
+  <p class="note" id="geminiNote" hidden>金鑰只存在這台裝置。使用 Gemini 時，整張班表圖片會傳給 Google；免費層的資料可能被 Google 用來改善產品。<a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">取得金鑰</a></p>
+  <div class="group" id="lockGroup" hidden><button class="row danger" type="button" onclick="lockSite()">登出這台裝置</button></div>
+</dialog>
+
+<dialog class="sheet" id="shiftSettings" aria-labelledby="shiftTitle">
+  <div class="sheet-head">
+    <button class="link-btn" type="button" onclick="closeSheet('shiftSettings')">取消</button>
+    <h2 id="shiftTitle">班別時間</h2>
+    <button class="link-btn strong" type="button" onclick="saveShiftPresets()">完成</button>
+  </div>
+  <p class="note" style="margin:4px 16px 0">標為休假的代碼不會加進行事曆。</p>
+  <div class="group" id="shiftRows"></div>
+  <div class="group">
+    <button class="row action" type="button" onclick="addShiftRow()">新增班別</button>
+    <button class="row danger" type="button" onclick="resetShiftPresets()">回復預設</button>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="daySheet" aria-labelledby="daySheetTitle">
+  <div class="sheet-head">
+    <button class="link-btn" type="button" onclick="closeSheet('daySheet')">取消</button>
+    <h2 id="daySheetTitle"></h2>
+  </div>
+  <div class="cell-crop hidden" id="daySheetCrop"></div>
+  <div class="codes" id="daySheetCodes"></div>
+  <div class="group">
+    <div class="row"><label for="daySheetInput">其他代碼</label>
+      <input type="text" id="daySheetInput" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false">
+      <button class="link-btn strong" type="button" onclick="applyTypedCode()">套用</button>
+    </div>
+  </div>
+</dialog>
+<div class="toast" id="toast" role="status" popover="manual"></div>
+
+<script src="./schedule-crop.js?v=2.1.1"></script>
+<script>
+// ═══════════════════════════════════════════════
+//  CONFIG
+// ═══════════════════════════════════════════════
+const GEMINI_MODEL = 'gemini-3.8-flash';
+const SONNET_MODEL = 'claude-sonnet-5-5';
+const SUPPORTED_MODELS = [SONNET_MODEL, GEMINI_MODEL, 'gemini-3.6-flash', 'gemini-4-argon'];
+const MODEL_PREFERENCE = 'sched_recognition_model';
+const SONNET_ACCESS = 'sched_sonnet_access';
+const HOSTED_SONNET_ENDPOINT = document.getElementById('sonnetEndpoint').content?.trim();
+function selectedModel() {
+  const value = document.getElementById('geminiModel').value;
+  return SUPPORTED_MODELS.includes(value) ? value : SONNET_MODEL;
+}
+// 網站密碼由伺服器驗證，Anthropic 金鑰只存在伺服器。本機測試沒有設定伺服器網址，不需要密碼。
+let accessCode = HOSTED_SONNET_ENDPOINT ? localStorage.getItem(SONNET_ACCESS) || '' : '';
+const isLocked = () => !!HOSTED_SONNET_ENDPOINT && !accessCode;
+const EXTRACTION_TIMEOUT_MS = 90000;
+const SHIFT_TAG = 'elis-schedule'; // extendedProperties 標記，用於安全同步
+const OAUTH_CLIENT_ID = '263248100982-c6pb7r9o6n0tdl3ek0vurliuqfr8jhc4.apps.googleusercontent.com';
+const OAUTH_SCOPE = 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly';
+let draftDBPromise;
+let draftWriteQueue = Promise.resolve();
+let gToken = null; // { token, expiry }
+let selectedCalendarId = localStorage.getItem('sched_calendar_id') || null;
+let pendingSyncData = null; // { token, events }
+let pendingDiff = null;     // { token, diff }
+
+const DEFAULT_SHIFT_PRESETS = {
+  'M8':  { label: 'M8',     start: '09:30', end: '18:30', skip: false },
+  'MA8': { label: 'MA8',    start: '09:30', end: '16:00', skip: false },
+  'M':   { label: 'M',      start: '10:00', end: '19:00', skip: false },
+  'MC':  { label: 'MC',     start: '10:00', end: '19:00', skip: false },
+  'MK':  { label: 'MK',     start: '10:00', end: '19:00', skip: false },
+  'MA':  { label: 'MA',     start: '10:00', end: '16:30', skip: false },
+  'H':   { label: 'H',      start: '11:00', end: '20:00', skip: false },
+  'H8':  { label: 'H8',     start: '11:00', end: '20:00', skip: false },
+  'HK':  { label: 'HK',     start: '11:00', end: '20:00', skip: false },
+  'E':   { label: 'E',      start: '11:30', end: '20:30', skip: false },
+  'EC':  { label: 'EC',     start: '11:30', end: '20:30', skip: false },
+  'EF':  { label: 'EF',     start: '11:30', end: '20:30', skip: false },
+  'E8':  { label: 'E8',     start: '11:30', end: '20:30', skip: false },
+  'P':   { label: 'P',      start: '13:00', end: '20:00', skip: false },
+  'PF':  { label: 'PF',     start: '13:30', end: '20:30', skip: false },
+  'PC':  { label: 'PC',     start: '13:30', end: '20:30', skip: false },
+  'PK':  { label: 'PK',     start: '13:30', end: '20:30', skip: false },
+  'RO':  { label: '休假',    start: '',      end: '',      skip: true  },
+  'CL':  { label: '國定假日', start: '',      end: '',      skip: true  },
+  'AL':  { label: '年假',    start: '',      end: '',      skip: true  },
+  'SL':  { label: '病假',    start: '',      end: '',      skip: true  },
+};
+
+// 使用者自訂班別時間存於 localStorage，載入時與預設合併（自訂覆蓋預設、可新增/刪除）
+function loadPresets() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('sched_shift_presets') || 'null');
+    if (saved && typeof saved === 'object') return saved;
+  } catch (e) { /* ignore */ }
+  return JSON.parse(JSON.stringify(DEFAULT_SHIFT_PRESETS));
+}
+let SHIFT_PRESETS = loadPresets();
+
+// ═══════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════
+const S = {
+  imageBase64: null,
+  imageMime: null,
+  imageLoading: false,
+  imageLoadId: 0,
+  extracting: false,
+  empName: localStorage.getItem('sched_name') || '',
+  year: new Date().getFullYear(),
+  month: new Date().getMonth() + 1,
+  schedule: [],
+  imageDataUrl: null,
+  cropSource: null,
+  selectedRow: null,   // 手動選的姓名列（原圖高度比例）
+  manual: null,        // 手動點的 1 號與月底位置
+  strip: null,         // 自己那一列的三張裁圖
+  locatorPoints: {},
+  locatorZoom: 1,
+  reviewDates: [],
+  draftImage: null,
+};
+
+// ═══════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════
+(function init() {
+  restoreSettings();
+  document.getElementById('lockGroup').hidden = !HOSTED_SONNET_ENDPOINT;
+  document.getElementById('personalSettings').addEventListener('close', restoreSettings);
+  showLockState();
+
+  // Populate year
+  const yr = document.getElementById('selYear');
+  const cy = new Date().getFullYear();
+  for (let y = cy - 1; y <= cy + 1; y++) {
+    const o = document.createElement('option');
+    o.value = y; o.textContent = y + ' 年';
+    if (y === cy) o.selected = true;
+    yr.appendChild(o);
+  }
+
+  // Set current month
+  document.getElementById('selMonth').value = S.month;
+
+  // File drag & drop
+  const zone = document.getElementById('uploadZone');
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault(); zone.classList.remove('drag-over');
+    const f = e.dataTransfer.files[0];
+    if (f && f.type.startsWith('image/')) handleImageFile(f);
+  });
+  document.getElementById('fileInput').addEventListener('change', e => {
+    if (e.target.files[0]) handleImageFile(e.target.files[0]);
+    e.target.value = ''; // 讓同一張圖可以再選一次
+  });
+  document.getElementById('locatorStage').addEventListener('click', placeLocatorPoint);
+
+  // 未完成草稿恢復
+  checkDraft();
+})();
+
+// 設定畫面的欄位永遠回到已儲存的值，取消就等於沒改。
+function restoreSettings() {
+  const model = localStorage.getItem(MODEL_PREFERENCE);
+  document.getElementById('empName').value = S.empName;
+  document.getElementById('geminiKey').value = localStorage.getItem('sched_gemini_key') || '';
+  document.getElementById('geminiModel').value = SUPPORTED_MODELS.includes(model) ? model : SONNET_MODEL;
+  updateProfileSummary();
+}
+
+function updateProfileSummary() {
+  const sonnet = selectedModel() === SONNET_MODEL;
+  document.getElementById('geminiSettings').hidden = sonnet;
+  document.getElementById('geminiNote').hidden = sonnet;
+  document.getElementById('sonnetSettings').hidden = !sonnet;
+  document.getElementById('profileSummary').textContent = !S.empName ? '未設定'
+    : !sonnet && !document.getElementById('geminiKey').value.trim() ? '還沒設定 Gemini 金鑰' : S.empName;
+  document.getElementById('shiftSummary').textContent = `${Object.keys(SHIFT_PRESETS).length} 個代碼`;
+}
+
+function openSheet(id) {
+  const sheet = document.getElementById(id);
+  if (!sheet.open) sheet.showModal();
+  sheet.scrollTop = 0;
+}
+function closeSheet(id) { document.getElementById(id).close(); }
+
+function openPersonalSettings() { openSheet('personalSettings'); }
+function openShiftSettings() { renderShiftEditor(); openSheet('shiftSettings'); }
+
+function savePersonalSettings() {
+  const name = document.getElementById('empName').value.trim();
+  const key = document.getElementById('geminiKey').value.trim();
+  if (!name) { toast('請填寫你在班表上的姓名', 'error'); return; }
+  if (selectedModel() !== SONNET_MODEL && !key) { toast('請填寫 Gemini 金鑰', 'error'); return; }
+  try {
+    localStorage.setItem('sched_name', name);
+    if (selectedModel() !== SONNET_MODEL) localStorage.setItem('sched_gemini_key', key);
+    localStorage.setItem(MODEL_PREFERENCE, selectedModel());
+  } catch (err) { toast('瀏覽器無法儲存設定，請確認可用空間或隱私設定', 'error'); return; }
+  if (S.empName !== name) S.selectedRow = null;
+  S.empName = name;
+  closeSheet('personalSettings');
+  updateProfileSummary();
+}
+
+// ═══════════════════════════════════════════════
+//  PASSWORD
+// ═══════════════════════════════════════════════
+function showLockState() {
+  document.getElementById('gate').hidden = !isLocked();
+  document.getElementById('app').hidden = isLocked();
+}
+
+function lockSite(message = '') {
+  localStorage.removeItem(SONNET_ACCESS);
+  accessCode = '';
+  if (document.getElementById('personalSettings').open) closeSheet('personalSettings');
+  document.getElementById('gatePassword').value = '';
+  document.getElementById('gateError').textContent = message;
+  showLockState();
+}
+
+// 伺服器先驗密碼才看內容，所以空白請求收到 400 就代表密碼正確，也不會產生辨識費用。
+async function checkPassword(code) {
+  if (!/^[\x21-\x7e]+$/.test(code)) return '密碼不正確。';
+  let response;
+  try {
+    response = await fetch(HOSTED_SONNET_ENDPOINT, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${code}` },
+      body: '{}', signal: AbortSignal.timeout(15000),
+    });
+  } catch (err) { return '連不上伺服器，請檢查網路後再試。'; }
+  if (response.status === 400) return '';
+  if (response.status === 401) return '密碼不正確。';
+  if (response.status === 429) return '嘗試太多次，請等一分鐘再試。';
+  return '伺服器暫時無法使用，請稍後再試。';
+}
+
+async function unlock(event) {
+  event.preventDefault();
+  const input = document.getElementById('gatePassword');
+  const button = document.getElementById('gateButton');
+  const form = document.getElementById('gateForm');
+  const code = input.value.trim();
+  button.disabled = true;
+  form.classList.remove('wrong');
+  document.getElementById('gateError').textContent = '';
+  const problem = await checkPassword(code);
+  button.disabled = false;
+  if (problem) {
+    document.getElementById('gateError').textContent = problem;
+    form.classList.add('wrong');
+    input.select();
+    return;
+  }
+  accessCode = code;
+  try { localStorage.setItem(SONNET_ACCESS, code); } catch (err) { /* 無法儲存時，這次仍可使用 */ }
+  input.value = '';
+  showLockState();
+}
+
+// ═══════════════════════════════════════════════
+//  NAVIGATION
+// ═══════════════════════════════════════════════
+function goToStep(n) {
+  if (n === 3 && (S.extracting || document.getElementById('confirmExtractionBtn').disabled)) {
+    toast('請先完成辨識並核對每一天', 'error');
+    return;
+  }
+  document.querySelectorAll('.step-section').forEach((s, i) => s.classList.toggle('active', i + 1 === n));
+  for (let i = 1; i <= 3; i++) {
+    const button = document.getElementById('nav' + i);
+    button.classList.toggle('active', i === n);
+    button.ariaCurrent = i === n ? 'step' : null;
+  }
+  document.getElementById('segments').dataset.step = n;
+  if (n === 3) buildExportPreview();
+  window.scrollTo({ top: 0 });
+}
+
+// 上方的步驟切換；還沒辨識過就沒有可以核對的內容
+function openStep(n) {
+  if (n === 2 && !S.extracting && document.getElementById('step2Btns').classList.contains('hidden')) {
+    toast('請先選圖片，再按「辨識我的班表」', 'error');
+    return;
+  }
+  goToStep(n);
+}
+
+const MAX_IMG_EDGE = 3000; // 僅在最長邊超過此值才縮圖，避免糊掉密集表格
+
+function handleImageFile(file) {
+  if (S.extracting) { toast('請等待本次辨識完成後再更換圖片', 'error'); return; }
+  if (!file.type.startsWith('image/')) { toast('請選擇 PNG、JPG 或 WEBP 班表圖片', 'error'); return; }
+  const loadId = ++S.imageLoadId;
+  S.imageLoading = true;
+  S.imageBase64 = null;
+  S.imageMime = null;
+  S.imageDataUrl = null;
+  S.cropSource = null;
+  S.selectedRow = null;
+  S.manual = null;
+  S.strip = null;
+  S.reviewDates = [];
+  S.schedule = [];
+  S.unknownCodes = [];
+  document.getElementById('confirmExtractionBtn').disabled = true;
+  document.getElementById('uploadPreview').style.display = 'none';
+  document.getElementById('uploadZone').style.display = 'block';
+  const fail = () => {
+    if (loadId !== S.imageLoadId) return;
+    S.imageLoading = false;
+    toast('無法讀取圖片，請改用 PNG、JPG 或 WEBP 截圖後重新上傳', 'error');
+  };
+  const reader = new FileReader();
+  reader.onerror = fail;
+  reader.onabort = fail;
+  reader.onload = e => {
+    if (loadId !== S.imageLoadId) return;
+    const dataUrl = e.target.result;
+    const img = new Image();
+    img.onload = () => {
+      if (loadId !== S.imageLoadId) return;
+      S.cropSource = dataUrl;
+      // 僅處理瀏覽器能解碼的圖片；超標才縮小，統一輸出 JPEG。
+      let { width, height } = img;
+      const longest = Math.max(width, height);
+      if (longest > MAX_IMG_EDGE) {
+        const scale = MAX_IMG_EDGE / longest;
+        width = Math.round(width * scale);
+        height = Math.round(height * scale);
+      }
+      let outUrl;
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = width; canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        outUrl = canvas.toDataURL('image/jpeg', 0.92);
+        if (!outUrl.startsWith('data:image/jpeg;base64,')) throw new Error('圖片轉換失敗');
+        S.imageMime = 'image/jpeg';
+        S.imageBase64 = outUrl.split(',')[1];
+      } catch (err) {
+        // 只有 Gemini 支援的原始格式可直接上傳。
+        if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { fail(); return; }
+        outUrl = dataUrl;
+        S.imageMime = file.type || 'image/jpeg';
+        S.imageBase64 = dataUrl.split(',')[1];
+      }
+      S.imageLoading = false;
+      showPreview(outUrl);
+    };
+    img.onerror = fail;
+    img.src = dataUrl;
+  };
+  try { reader.readAsDataURL(file); } catch (err) { fail(); }
+}
+
+function showPreview(url) {
+  S.imageDataUrl = url;
+  document.getElementById('previewImg').src = url;
+  document.getElementById('scanImg').src = url;
+  document.getElementById('uploadZone').style.display = 'none';
+  document.getElementById('uploadPreview').style.display = 'block';
+  saveDraft();
+}
+
+// ═══════════════════════════════════════════════
+//  EXTRACTION
+// ═══════════════════════════════════════════════
+async function startExtraction() {
+  if (S.extracting) return;
+  const key  = document.getElementById('geminiKey').value.trim();
+  const name = document.getElementById('empName').value.trim();
+  const year = parseInt(document.getElementById('selYear').value);
+  const month = parseInt(document.getElementById('selMonth').value);
+
+  if (selectedModel() !== SONNET_MODEL && !key) { openPersonalSettings(); toast('請輸入 Gemini API 金鑰', 'error'); return; }
+  if (S.imageLoading) { toast('圖片仍在讀取中，請稍候再開始分析', 'error'); return; }
+  if (!S.imageBase64) { toast('請先上傳班表圖片', 'error'); return; }
+  if (!name) { openPersonalSettings(); toast('請輸入您在班表上的姓名', 'error'); return; }
+
+  if (S.empName !== name) S.selectedRow = null;
+  if (S.year !== year || S.month !== month) S.manual = null;
+  S.empName = name;
+  S.year = year;
+  S.month = month;
+  if (selectedModel() !== SONNET_MODEL) localStorage.setItem('sched_gemini_key', key);
+  localStorage.setItem('sched_name', name);
+  localStorage.setItem(MODEL_PREFERENCE, selectedModel());
+  updateProfileSummary();
+
+  goToStep(2);
+  await runExtraction();
+}
+
+async function reExtract() {
+  await runExtraction();
+}
+
+async function runExtraction() {
+  if (S.extracting) return;
+  if (!S.imageBase64 || S.imageLoading) {
+    toast('請先重新上傳班表圖片，再進行辨識', 'error');
+    goToStep(1);
+    return;
+  }
+  S.extracting = true;
+  S.schedule = [];
+  S.unknownCodes = [];
+  S.reviewDates = [];
+  S.strip = null;
+  const model = selectedModel();
+  renderStrip();
+  document.getElementById('locator').classList.add('hidden');
+  document.getElementById('positionActions').classList.add('hidden');
+  document.getElementById('availableNames').innerHTML = '';
+  document.getElementById('loadingDetail').textContent = model === SONNET_MODEL ? '正在讀取圖片…' : 'Gemini 正在讀取整張班表…';
+  document.getElementById('detectedPeriodNotice').classList.add('hidden');
+  saveDraft();
+  document.getElementById('loadingState').classList.remove('hidden');
+  document.getElementById('resultContent').classList.add('hidden');
+  document.getElementById('notFoundContent').classList.add('hidden');
+  document.getElementById('billingHelp').classList.add('hidden');
+  document.getElementById('step2Btns').classList.add('hidden');
+  document.getElementById('confirmExtractionBtn').disabled = true;
+  const scanLine = document.getElementById('scanLine');
+  const scanOverlay = document.getElementById('scanOverlay');
+  scanLine.style.display = 'block';
+  scanOverlay.classList.add('show');
+
+  const daysInMonth = new Date(S.year, S.month, 0).getDate();
+  const prompt = `請仔細分析這張工作班表圖片。使用者暫選 ${S.year} 年 ${S.month} 月（${daysInMonth} 天）。
+先讀取圖片上明確標示的年份與月份，回傳 year、month；無法看清則回傳 null，不能猜測。
+若圖片年月與暫選不同，請以圖片為準提取對應月份的全部日期，讓使用者在核對畫面確認。
+
+【重要說明】
+- 班表為橫向排列：日期從左至右（第1天→最後一天）
+- 最左欄為員工姓名
+- 頂部行為日期數字（1, 2, 3 ... 到當月最後一天）
+- 每個格子包含班別代碼（通常為1-3個英文字母，如M、MA、H、E、P、RO等）
+
+【你的任務】
+找到名為「${S.empName}」的員工，提取他/她每一天的班別代碼。
+
+【準確度要求 - 非常重要】
+1. 先確認頂部日期欄位的總數，填入 daysDetected
+2. 由左至右逐欄讀取，不要跳欄、不要漏欄
+3. 每一天（1 到圖片該月最後一天）都必須在 schedule 中出現一次，不可重複、不可缺漏
+4. 如果某格為空白，code 填 ""（空字串）
+5. RO、AL、CL、SL 等假別代碼，照實回傳
+
+找到員工時 found=true 並填 employee 與 schedule；找不到時 found=false 並在 availableNames 列出班表中所有員工姓名。`;
+
+  const responseSchema = {
+    type: 'object',
+    properties: {
+      found: { type: 'boolean' },
+      year: { type: 'integer', nullable: true },
+      month: { type: 'integer', nullable: true },
+      employee: { type: 'string' },
+      daysDetected: { type: 'integer' },
+      schedule: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { date: { type: 'integer' }, code: { type: 'string' } },
+          required: ['date', 'code'],
+        },
+      },
+      availableNames: { type: 'array', items: { type: 'string' } },
+    },
+    required: ['found'],
+  };
+
+  const controller = new AbortController();
+  let timeout = setTimeout(() => controller.abort(), EXTRACTION_TIMEOUT_MS);
+  const restartTimeout = () => { clearTimeout(timeout); timeout = setTimeout(() => controller.abort(), EXTRACTION_TIMEOUT_MS); };
+  try {
+    if (model === SONNET_MODEL) {
+      const parsed = await extractWithSonnet(controller.signal, restartTimeout);
+      renderResult(parsed);
+      return;
+    }
+    const key = document.getElementById('geminiKey').value.trim();
+    if (!key) throw new Error('請到「設定」輸入 Gemini 金鑰。');
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      signal: controller.signal,
+      body: JSON.stringify({
+        contents: [{
+          parts: [
+            { inlineData: { mimeType: S.imageMime, data: S.imageBase64 } },
+            { text: prompt },
+          ],
+        }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema,
+          maxOutputTokens: model === 'gemini-4-argon' ? 32768 : 8192,
+          thinkingConfig: { thinkingLevel: 'low' },
+        },
+      }),
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      if (isPrepaymentDepleted(err.error?.message)) document.getElementById('billingHelp').classList.remove('hidden');
+      throw new Error(explainApiError(res.status, err.error?.message));
+    }
+
+    const data = await res.json();
+    const parsed = parseExtractionResponse(data);
+    renderResult(parsed);
+
+  } catch (err) {
+    document.getElementById('loadingState').classList.add('hidden');
+    document.getElementById('notFoundContent').classList.remove('hidden');
+    document.getElementById('extractionErrorTitle').textContent =
+      err.needsRow ? '哪一列是你？' : err.wrongName ? '姓名不一樣' : err.needsPosition ? '需要你指出位置' : '班表辨識失敗';
+    document.getElementById('notFoundMsg').textContent = err.name === 'AbortError' ? '等了 90 秒還沒完成，辨識逾時。請檢查網路後重新辨識。'
+      : err instanceof TypeError ? '無法連線到辨識服務，請檢查網路後重新辨識。' : err.message;
+    if (err.needsPosition) {
+      S.selectedRow = null;
+      renderRowChoices(err.candidates);
+      document.getElementById('fixNameBtn').classList.toggle('hidden', !err.wrongName);
+      document.getElementById('positionActions').classList.remove('hidden');
+    }
+    document.getElementById('step2Btns').classList.remove('hidden');
+  } finally {
+    clearTimeout(timeout);
+    S.extracting = false;
+    scanLine.style.display = 'none';
+    scanOverlay.classList.remove('show');
+  }
+}
+
+async function extractWithSonnet(signal, restartTimeout = () => {}) {
+  if (isLocked()) throw new Error('請先輸入密碼。');
+  const daysIn = (year, month) => new Date(year, month, 0).getDate();
+  const { segments, days, year, month, matchedName, nameIsExact } = await window.ScheduleCrop.prepare(S.cropSource || S.imageDataUrl, S.empName, {
+    selectedRow: S.selectedRow, manual: S.manual, expectedDays: daysIn(S.year, S.month), signal,
+    onProgress: text => { document.getElementById('loadingDetail').textContent = text; },
+  });
+  const expected = daysIn(year || S.year, month || S.month);
+  if (days !== expected) {
+    throw Object.assign(new Error(`圖片上有 ${days} 天，但 ${month || S.month} 月有 ${expected} 天。請回「選圖」確認月份；月份沒錯的話，請在圖上點出位置。`), { needsPosition: true });
+  }
+  S.strip = segments;
+  renderStrip();
+  document.getElementById('loadingDetail').textContent = '正在讀取每天的班別…';
+  restartTimeout(); // 下載字庫與定位的時間不佔用辨識請求的時限
+  const headers = { 'Content-Type': 'application/json' };
+  if (HOSTED_SONNET_ENDPOINT) headers.Authorization = `Bearer ${accessCode}`;
+  const response = await fetch(HOSTED_SONNET_ENDPOINT || './api/sonnet', {
+    method: 'POST', signal, headers,
+    body: JSON.stringify({ employee: S.empName, days, segments: segments.map(({ start, end, data }) => ({ start, end, data })) }),
+  });
+  const parsed = await response.json().catch(() => null);
+  if (response.status === 401 && HOSTED_SONNET_ENDPOINT) {
+    lockSite('密碼已經更換，請輸入新密碼。');
+    throw new Error('密碼剛剛更換過，請按「重新辨識」再試一次。');
+  }
+  if (response.status === 422) {
+    throw Object.assign(new Error(`圖上那一列的姓名和你設定的「${S.empName}」不同。這一列是你的話，把姓名改成和班表上一樣；不是的話，請在圖上點出位置。`), { needsPosition: true, wrongName: true });
+  }
+  if (!response.ok || !parsed?.found) throw new Error(parsed?.error || '無法取得辨識結果，請稍後重試。');
+  S.reviewDates = parsed.reviewDates;
+  return { ...parsed, year, month, rowNote: matchedName && !nameIsExact ? `姓名列讀到的是「${matchedName}」，請確認是你的班。` : '' };
+}
+
+function parseExtractionResponse(data) {
+  if (data.promptFeedback?.blockReason) {
+    throw new Error(`Gemini 未處理這張圖片（${data.promptFeedback.blockReason}），請換一張班表截圖。`);
+  }
+  const candidate = data.candidates?.[0];
+  if (candidate?.finishReason === 'MAX_TOKENS') {
+    throw new Error('AI 回應超過長度限制，班表資料未完整回傳，請重新辨識。');
+  }
+  if (candidate?.finishReason && candidate.finishReason !== 'STOP') {
+    throw new Error(`Gemini 未完成辨識（${candidate.finishReason}），請換一張班表截圖後重試。`);
+  }
+  // 回應可能先有思考或其他資料，且 JSON 可能跨多個文字段落。
+  const raw = (candidate?.content?.parts || [])
+    .filter(part => !part.thought && typeof part.text === 'string')
+    .map(part => part.text).join('').trim()
+    .replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1');
+  if (!raw) throw new Error('Gemini 未回傳辨識結果，請重新辨識或更換清晰圖片。');
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch (err) {
+    throw new Error('AI 回傳格式無法解析，請重新辨識或換一張更清晰的圖。');
+  }
+  if (!parsed || typeof parsed.found !== 'boolean'
+      || (parsed.availableNames !== undefined && (!Array.isArray(parsed.availableNames)
+        || parsed.availableNames.some(name => typeof name !== 'string')))
+      || (parsed.found && (!Array.isArray(parsed.schedule) || !parsed.schedule.length
+        || parsed.schedule.some(item => !item || !Number.isInteger(item.date) || typeof item.code !== 'string')))) {
+    throw new Error('AI 回傳的班表資料不完整或格式不正確，請重新辨識。');
+  }
+  return parsed;
+}
+
+// Gemini API 錯誤分流，給可理解的處置訊息
+function isPrepaymentDepleted(msg) {
+  return /prepayment credits.*depleted|prepaid.*(?:depleted|exhausted)|insufficient.*prepaid/i.test(msg || '');
+}
+
+function explainApiError(status, msg) {
+  // Google 可能以不同狀態碼回報帳務問題，先檢查具體原因。
+  if (isPrepaymentDepleted(msg)) return 'Gemini API 專案所屬帳務帳戶的預付額度已用完，Google 未進行班表辨識。請先確認帳務與可用額度，再重新辨識。';
+  if (status === 429) return 'Gemini 請求過於頻繁或此專案額度不足，請至 Google AI Studio 檢查額度後再試。';
+  if (status === 400 && /API key/i.test(msg || '')) return 'API 金鑰無效，請到「設定」重新輸入正確的 Gemini 金鑰。';
+  if (status === 403) return 'API 金鑰權限不足或未啟用 Generative Language API。';
+  if (status === 401) return 'Gemini API 金鑰驗證失敗，請到「設定」確認金鑰。';
+  if (status === 404) return `此專案無法使用模型 ${selectedModel()}，請到「設定」選擇其他可用模型。`;
+  if (status >= 500) return 'Gemini 伺服器暫時異常，請稍後重試。';
+  return msg || `Gemini API 錯誤 ${status}`;
+}
+
+// ═══════════════════════════════════════════════
+//  RENDER RESULT
+// ═══════════════════════════════════════════════
+function renderResult(data) {
+  document.getElementById('loadingState').classList.add('hidden');
+
+  if (!data.found) {
+    document.getElementById('extractionErrorTitle').textContent = '找不到這個姓名';
+    document.getElementById('notFoundContent').classList.remove('hidden');
+    document.getElementById('notFoundMsg').textContent = `班表上找不到「${S.empName}」。請點選你的姓名：`;
+    const el = document.getElementById('availableNames');
+    el.innerHTML = '';
+    const wrap = document.createElement('div');
+    wrap.className = 'name-chips';
+    (data.availableNames || []).forEach(n => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.textContent = n;                       // textContent：不受 AI 回傳內容注入影響
+      chip.addEventListener('click', () => pickName(n));
+      wrap.appendChild(chip);
+    });
+    el.appendChild(wrap);
+    document.getElementById('step2Btns').classList.remove('hidden');
+    return;
+  }
+
+  const hasYear = Number.isInteger(data.year) && data.year >= 2000 && data.year <= 2100;
+  const hasMonth = Number.isInteger(data.month) && data.month >= 1 && data.month <= 12;
+  if (hasYear) {
+    S.year = data.year;
+    const select = document.getElementById('selYear');
+    if (![...select.children].some(option => Number(option.value) === S.year)) {
+      const option = document.createElement('option'); option.value = S.year; option.textContent = S.year + ' 年'; select.appendChild(option);
+    }
+    select.value = S.year;
+  }
+  if (hasMonth) { S.month = data.month; document.getElementById('selMonth').value = S.month; }
+  document.getElementById('detectedPeriodNotice').textContent = hasYear && hasMonth
+    ? `圖片上寫的是 ${S.year} 年 ${S.month} 月。${data.rowNote || ''}`
+    : `圖片上的年月無法完整確認，先當作 ${S.year} 年 ${S.month} 月。不對的話，請回「選圖」改月份再重新辨識。${data.rowNote || ''}`;
+  document.getElementById('detectedPeriodNotice').classList.remove('hidden');
+
+  const daysInMonth = new Date(S.year, S.month, 0).getDate();
+
+  // 只保留範圍內、非重複的日期；code 統一大寫
+  const seen = new Set();
+  S.schedule = (data.schedule || [])
+    .map(item => ({
+      date: Number(item.date),
+      code: item.code ? String(item.code).trim().toUpperCase() : '',
+    }))
+    .filter(item => {
+      if (!Number.isInteger(item.date) || !(item.date >= 1 && item.date <= daysInMonth)) return false;
+      if (seen.has(item.date)) return false;
+      seen.add(item.date);
+      return true;
+    });
+
+  S.employeeLabel = data.employee || S.empName;
+  renderScheduleView(S.employeeLabel, data.daysDetected);
+}
+
+// 依 S.schedule 渲染 Step 2（辨識結果、草稿恢復、改班別設定後共用）
+function renderScheduleView(employeeLabel, daysDetected) {
+  employeeLabel = employeeLabel || S.employeeLabel || S.empName;
+  const daysInMonth = new Date(S.year, S.month, 0).getDate();
+  const present = new Set(S.schedule.map(d => d.date));
+
+  const tally = { early: 0, mid: 0, late: 0, off: 0 };
+  S.schedule.forEach(d => { const tone = d.code && shiftTone(d.code); if (tone in tally) tally[tone]++; });
+  document.getElementById('statsRow').innerHTML = Object.entries(tally)
+    .map(([tone, count]) => `<span class="${tone}">${TONE_NAMES[tone]} <b>${count}</b></span>`).join('');
+
+  document.getElementById('resultMonthLabel').textContent = `${S.month} 月`;
+  document.getElementById('resultName').textContent = `${S.year} 年，${employeeLabel}`;
+
+  // 交叉驗證：天數完整性、AI 自報天數
+  const missing = [];
+  for (let d = 1; d <= daysInMonth; d++) if (!present.has(d) && !S.reviewDates.includes(d)) missing.push(d);
+  const problems = [];
+  if (S.reviewDates.length) problems.push(`第 ${S.reviewDates.join('、')} 日須核對原圖後填入班別`);
+  if (missing.length) problems.push(`缺少第 ${missing.join('、')} 日`);
+  if (typeof daysDetected === 'number' && daysDetected !== daysInMonth)
+    problems.push(`圖片判讀為 ${daysDetected} 天，但這個月有 ${daysInMonth} 天`);
+  document.getElementById('validateMsg').textContent = problems.join('；');
+  document.getElementById('validateWarn').classList.toggle('hidden', !problems.length);
+  document.getElementById('reviewActions').classList.toggle('hidden', !S.reviewDates.length);
+
+  recomputeUnknown();
+  renderCalendar();
+  renderStrip();
+  saveDraft();
+
+  document.getElementById('loadingState').classList.add('hidden');
+  document.getElementById('notFoundContent').classList.add('hidden');
+  document.getElementById('locator').classList.add('hidden');
+  document.getElementById('resultContent').classList.remove('hidden');
+  document.getElementById('step2Btns').classList.remove('hidden');
+  document.getElementById('confirmExtractionBtn').disabled = S.reviewDates.length > 0;
+}
+
+// 只有自己那一列的裁圖；沒有裁圖（Gemini 或舊草稿）時改為展開整張原圖。
+function renderStrip() {
+  const strip = document.getElementById('rowStrip');
+  strip.innerHTML = '';
+  (S.strip || []).forEach(part => {
+    const img = document.createElement('img');
+    img.src = 'data:image/png;base64,' + part.data;
+    img.alt = `原圖 ${part.start} 到 ${part.end} 日`;
+    strip.appendChild(img);
+  });
+  strip.classList.toggle('hidden', !S.strip);
+  document.getElementById('fullImage').open = !S.strip;
+}
+
+// ── 班別的早晚與時間軸 ──
+const TONE_NAMES = { early: '早班', mid: '中班', late: '晚班', off: '休假' };
+const toMinutes = time => { const [h, m] = time.split(':').map(Number); return h * 60 + m; };
+// 下班時間不晚於上班時間，代表跨到隔天
+const isOvernight = cfg => toMinutes(cfg.end) <= toMinutes(cfg.start);
+
+function shiftTone(code) {
+  const cfg = SHIFT_PRESETS[code];
+  if (!cfg) return 'unknown';
+  if (cfg.skip || !cfg.start || !cfg.end) return 'off';
+  const start = toMinutes(cfg.start);
+  return start < 630 ? 'early' : start < 780 ? 'mid' : 'late';
+}
+
+function renderCalendar() {
+  const grid = document.getElementById('calendarGrid');
+  grid.innerHTML = '';
+  DAY_NAMES.forEach(name => {
+    const head = document.createElement('div');
+    head.className = 'cal-head';
+    head.textContent = name;
+    grid.appendChild(head);
+  });
+
+  const firstDay = new Date(S.year, S.month - 1, 1).getDay(); // 0=Sun
+  const daysInMonth = new Date(S.year, S.month, 0).getDate();
+  const today = new Date();
+  for (let i = 0; i < firstDay; i++) {
+    const blank = document.createElement('div');
+    blank.className = 'cal-cell empty';
+    grid.appendChild(blank);
+  }
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const code = S.schedule.find(s => s.date === d)?.code || '';
+    const cfg = SHIFT_PRESETS[code];
+    const pending = S.reviewDates.includes(d);
+    const tone = pending ? 'pending' : code ? shiftTone(code) : 'blank';
+    const works = ['early', 'mid', 'late'].includes(tone);
+    const weekday = new Date(S.year, S.month - 1, d).getDay();
+    const isToday = today.getFullYear() === S.year && today.getMonth() + 1 === S.month && today.getDate() === d;
+
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    cell.className = `cal-cell ${tone}` + (weekday % 6 === 0 ? ' is-weekend' : '') + (isToday ? ' today' : '');
+    cell.dataset.date = d;
+    cell.ariaLabel = `${S.month} 月 ${d} 日 週${DAY_NAMES[weekday]}，${pending ? '待核對' : works ? `${code}，${cfg.start} 到 ${cfg.end}` : code || '空白'}`;
+
+    const add = (className, text) => {
+      const el = document.createElement('span');
+      el.className = className;
+      el.textContent = text;
+      cell.appendChild(el);
+    };
+    add('cal-num', d);
+    add('cal-code', pending ? '待核對' : code);
+    if (works) add('cal-time', cfg.start);
+    cell.addEventListener('click', () => openDay(d));
+    grid.appendChild(cell);
+  }
+}
+
+// ── 修改單日班別 ──
+let editingDay = null;
+
+function openDay(date) {
+  editingDay = date;
+  const current = S.reviewDates.includes(date) ? null : S.schedule.find(s => s.date === date)?.code || '';
+  const weekday = DAY_NAMES[new Date(S.year, S.month - 1, date).getDay()];
+  document.getElementById('daySheetTitle').textContent = `${S.month} 月 ${date} 日 週${weekday}`;
+
+  // 原圖上的那一格，左右各留兩格方便對照
+  const crop = document.getElementById('daySheetCrop');
+  const part = (S.strip || []).find(item => item.cells && item.start <= date && date <= item.end);
+  crop.innerHTML = '';
+  crop.classList.toggle('hidden', !part);
+  if (part) {
+    const cell = part.cells.find(item => item.day === date);
+    const img = document.createElement('img');
+    img.src = 'data:image/png;base64,' + part.data;
+    img.alt = `原圖上 ${date} 日的班別`;
+    img.style.width = `${100 / (cell.w * 5)}%`;
+    img.style.marginLeft = `${-(cell.x - cell.w * 2) / (cell.w * 5) * 100}%`;
+    crop.appendChild(img);
+  }
+
+  const codes = document.getElementById('daySheetCodes');
+  codes.innerHTML = '';
+  const option = (code, title, detail, tone) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = tone;
+    button.ariaPressed = String(current === code);
+    const name = document.createElement('b'), info = document.createElement('small');
+    name.textContent = title; info.textContent = detail;
+    button.append(name, info);
+    button.addEventListener('click', () => setDay(date, code));
+    codes.append(button);
+  };
+  Object.entries(SHIFT_PRESETS).forEach(([code, cfg]) => {
+    const tone = shiftTone(code);
+    option(code, code, tone === 'off' ? cfg.label : `${cfg.start}–${cfg.end}`, tone);
+  });
+  option('', '空白', '沒有排班', 'off');
+  document.getElementById('daySheetInput').value = current && !SHIFT_PRESETS[current] ? current : '';
+  openSheet('daySheet');
+}
+
+function setDay(date, code) {
+  const wasPending = S.reviewDates.includes(date);
+  const entry = S.schedule.find(s => s.date === date);
+  if (entry) entry.code = code;
+  else S.schedule.push({ date, code });
+  S.reviewDates = S.reviewDates.filter(day => day !== date);
+  renderScheduleView();
+  if (wasPending && S.reviewDates.length) openNextReview();
+  else closeSheet('daySheet');
+}
+
+function applyTypedCode() {
+  const code = document.getElementById('daySheetInput').value.trim().toUpperCase();
+  if (!code) { toast('請輸入代碼，或點選「空白」', 'error'); return; }
+  setDay(editingDay, code);
+}
+
+function openNextReview() {
+  if (S.reviewDates.length) openDay(Math.min(...S.reviewDates));
+}
+
+// ── 手動定位：自動定位失敗時，由使用者在原圖點出日期與姓名 ──
+const LOCATOR_STEPS = [
+  { key: 'first', hint: () => '點日期列的「1」' },
+  { key: 'last', hint: () => `點日期列的「${new Date(S.year, S.month, 0).getDate()}」` },
+  { key: 'row', hint: () => '點你自己的姓名' },
+];
+
+function openLocator() {
+  document.getElementById('locatorImg').src = S.cropSource || S.imageDataUrl;
+  document.getElementById('locator').classList.remove('hidden');
+  document.getElementById('fullImage').open = false;
+  const view = document.getElementById('locatorView');
+  S.locatorZoom = Math.max(1, 1500 / view.clientWidth);
+  resetLocator();
+  document.getElementById('locator').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function resetLocator() {
+  S.locatorPoints = {};
+  zoomLocator(1);
+  document.getElementById('locatorView').scrollTo(0, 0);
+  updateLocator();
+}
+
+function zoomLocator(by) {
+  S.locatorZoom = Math.min(12, Math.max(1, S.locatorZoom * by));
+  document.getElementById('locatorStage').style.width = `${S.locatorZoom * 100}%`;
+}
+
+function updateLocator() {
+  const next = LOCATOR_STEPS.find(step => !S.locatorPoints[step.key]);
+  document.getElementById('locatorHint').textContent = next ? next.hint() : '三個位置都點好了';
+  document.getElementById('locatorDone').disabled = !!next;
+  const pins = document.getElementById('locatorPins');
+  pins.innerHTML = '';
+  Object.entries(S.locatorPoints).forEach(([key, point]) => {
+    const pin = document.createElement('div');
+    pin.className = 'pin ' + key;
+    pin.style.left = `${point.x * 100}%`;
+    pin.style.top = `${point.y * 100}%`;
+    pins.appendChild(pin);
+  });
+}
+
+function placeLocatorPoint(event) {
+  const next = LOCATOR_STEPS.find(step => !S.locatorPoints[step.key]);
+  if (!next || S.extracting) return;
+  const box = document.getElementById('locatorStage').getBoundingClientRect();
+  S.locatorPoints[next.key] = { x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height };
+  updateLocator();
+  // 點完「1」捲到月底，點完月底捲回姓名欄
+  const view = document.getElementById('locatorView');
+  if (next.key === 'first') view.scrollTo({ left: view.scrollWidth, behavior: 'smooth' });
+  if (next.key === 'last') view.scrollTo({ left: 0, behavior: 'smooth' });
+}
+
+function confirmLocator() {
+  const { first, last, row } = S.locatorPoints;
+  if (!first || !last || !row) return;
+  S.manual = { first, last };
+  S.selectedRow = row.y;
+  runExtraction();
+}
+
+function renderRowChoices(candidates) {
+  const wrap = document.getElementById('availableNames');
+  wrap.innerHTML = '';
+  if (!candidates?.length) return;
+  const list = document.createElement('div');
+  list.className = 'row-choices';
+  candidates.forEach(candidate => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    const img = document.createElement('img');
+    img.src = candidate.image;
+    img.alt = candidate.label;
+    button.appendChild(img);
+    button.addEventListener('click', () => { S.selectedRow = candidate.row; runExtraction(); });
+    list.appendChild(button);
+  });
+  wrap.appendChild(list);
+}
+
+function pickName(name) {
+  document.getElementById('empName').value = name;
+  S.empName = name;
+  S.selectedRow = null;
+  localStorage.setItem('sched_name', name);
+  updateProfileSummary();
+  goToStep(1);
+}
+
+// 重新計算未知代碼，並直接在核對畫面提供設定時間的欄位
+function recomputeUnknown() {
+  S.unknownCodes = [...new Set((S.schedule || []).map(d => d.code).filter(c => c && !SHIFT_PRESETS[c]))];
+  document.getElementById('unknownList').textContent = S.unknownCodes.join('、');
+  document.getElementById('unknownWarn').classList.toggle('hidden', !S.unknownCodes.length);
+  const forms = document.getElementById('unknownForms');
+  forms.innerHTML = '';
+  S.unknownCodes.forEach(code => {
+    const form = document.createElement('div');
+    form.className = 'new-code';
+    form.innerHTML = `<b>${escapeHtml(code)}</b>
+      <input type="time" aria-label="${escapeHtml(code)} 上班時間"><input type="time" aria-label="${escapeHtml(code)} 下班時間">
+      <label><input type="checkbox"> 這是休假</label><button class="btn" type="button">儲存 ${escapeHtml(code)}</button>`;
+    if (form.querySelector) { // 測試環境沒有完整 DOM
+      const [start, end] = form.querySelectorAll('input[type=time]');
+      const skip = form.querySelector('input[type=checkbox]');
+      form.querySelector('button').addEventListener('click', () => {
+        if (!skip.checked && (!start.value || !end.value)) { toast(`請填 ${code} 的上下班時間，或勾選休假`, 'error'); return; }
+        savePresets({ ...SHIFT_PRESETS, [code]: { label: code, start: skip.checked ? '' : start.value, end: skip.checked ? '' : end.value, skip: skip.checked } });
+        toast(`${code} 已儲存`);
+      });
+    }
+    forms.appendChild(form);
+  });
+}
+
+// ═══════════════════════════════════════════════
+//  EXPORT
+// ═══════════════════════════════════════════════
+const DAY_NAMES = ['日','一','二','三','四','五','六'];
+
+function buildEvents() {
+  const events = [];
+  for (const { date, code } of S.schedule) {
+    if (!code) continue;
+    const cfg = SHIFT_PRESETS[code];
+    if (!cfg || cfg.skip || !cfg.start || !cfg.end) continue;
+
+    const [sh, sm] = cfg.start.split(':').map(Number);
+    const [eh, em] = cfg.end.split(':').map(Number);
+    const overnight = isOvernight(cfg);
+
+    const endDate = overnight
+      ? new Date(S.year, S.month - 1, date + 1)
+      : new Date(S.year, S.month - 1, date);
+
+    events.push({
+      date,
+      code,
+      label: cfg.label,
+      startStr: fmtDt(S.year, S.month, date, sh, sm),
+      endStr: fmtDt(endDate.getFullYear(), endDate.getMonth() + 1, endDate.getDate(), eh, em),
+      startDisplay: cfg.start,
+      endDisplay: overnight ? cfg.end + '+1' : cfg.end,
+      rawStart: cfg.start,   // 'HH:MM'，用於差異比對
+      rawEnd: cfg.end,
+      jsDate: new Date(S.year, S.month - 1, date),
+    });
+  }
+  return events.sort((a, b) => a.date - b.date);
+}
+
+function buildExportPreview() {
+  const events = buildEvents();
+  document.getElementById('exportStats').textContent = `${S.year} 年 ${S.month} 月，${S.empName}，共 ${events.length} 個班次`;
+  const list = document.getElementById('eventPreview');
+  list.innerHTML = events.map(ev => `<li class="${shiftTone(ev.code)}"><span>${S.month}/${ev.date} 週${DAY_NAMES[ev.jsDate.getDay()]}</span><i></i><b>${escapeHtml(ev.code)}</b><span class="time">${escapeHtml(ev.startDisplay)}–${escapeHtml(ev.endDisplay)}</span></li>`).join('');
+  resetSyncUI();
+}
+
+// ═══════════════════════════════════════════════
+//  GOOGLE CALENDAR SYNC
+// ═══════════════════════════════════════════════
+
+const SYNC_PANELS = ['syncIdle', 'syncPicker', 'syncSummary', 'syncProgress', 'syncError', 'syncDone'];
+function showSyncPanel(id) {
+  SYNC_PANELS.forEach(panel => document.getElementById(panel).classList.toggle('hidden', panel !== id));
+}
+
+function resetSyncUI() {
+  const btn = document.getElementById('syncBtn');
+  const unknown = S.unknownCodes?.length;
+  btn.disabled = !!unknown;
+  btn.textContent = unknown ? `請先設定 ${S.unknownCodes.join('、')} 的時間` : '同步到 Google 日曆';
+  showSyncPanel('syncIdle');
+  document.getElementById('syncLog').innerHTML = '';
+  document.getElementById('syncFill').style.width = '0%';
+  pendingSyncData = null;
+  pendingDiff = null;
+}
+
+function showSyncError(err, hint = '') {
+  console.error(err);
+  document.getElementById('syncErrorMsg').textContent = (err instanceof TypeError ? '無法連線到 Google，請檢查網路。' : err.message) + hint;
+  showSyncPanel('syncError');
+}
+
+function logLine(id, text, cls) {
+  const log = document.getElementById('syncLog');
+  let el = document.getElementById('sl-' + id);
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'sl-' + id;
+    log.appendChild(el);
+  }
+  el.className = 'sync-log-line ' + (cls || '');
+  el.textContent = text;
+}
+
+function getToken() {
+  if (gToken && Date.now() < gToken.expiry - 60000) return Promise.resolve(gToken.token);
+  return new Promise((resolve, reject) => {
+    if (typeof google === 'undefined' || !google.accounts?.oauth2) {
+      reject(new Error('Google 登入元件沒有載入，請檢查網路或內容阻擋器，重新整理後再試。'));
+      return;
+    }
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id: OAUTH_CLIENT_ID,
+      scope: OAUTH_SCOPE,
+      callback: resp => {
+        if (resp.error) { reject(new Error('Google 授權失敗：' + resp.error)); return; }
+        gToken = { token: resp.access_token, expiry: Date.now() + resp.expires_in * 1000 };
+        resolve(gToken.token);
+      },
+      // 關掉或擋下授權視窗時不會觸發 callback
+      error_callback: err => reject(new Error(err?.type === 'popup_failed_to_open'
+        ? '瀏覽器擋下了 Google 授權視窗，請允許彈出式視窗後再試。' : 'Google 授權沒有完成，請再試一次。')),
+    });
+    client.requestAccessToken();
+  });
+}
+
+// 列出當月「本工具建立」的事件（有標記，或舊版 description 以「班別代碼：」開頭）。私人行程一律不含。
+async function listToolEvents(token) {
+  const monthKey = `${S.year}-${pad(S.month)}`;
+  const timeMin = `${monthKey}-01T00:00:00+08:00`;
+  const timeMax = `${S.month === 12 ? S.year + 1 : S.year}-${pad(S.month % 12 + 1)}-01T00:00:00+08:00`;
+  const taipeiDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const out = [];
+  let pageToken = '';
+
+  do {
+    const url = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(selectedCalendarId)}/events`);
+    url.searchParams.set('timeMin', timeMin);
+    url.searchParams.set('timeMax', timeMax);
+    url.searchParams.set('maxResults', '250');
+    url.searchParams.set('singleEvents', 'true');
+    if (pageToken) url.searchParams.set('pageToken', pageToken);
+
+    const res = await fetchRetry(url.toString(), { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) {
+      const e = await res.json().catch(() => ({}));
+      throw new Error(e.error?.message || `列出行程失敗 (${res.status})`);
+    }
+    const data = await res.json();
+    (data.items || []).forEach(e => {
+      const priv = e.extendedProperties?.private;
+      const isTagged = priv?.shiftSync === SHIFT_TAG;
+      const isLegacy = (e.description || '').startsWith('班別代碼：');
+      if (!isTagged && !isLegacy) return; // 私人行程略過
+
+      // timeMin 比對的是結束時間，上個月最後一天的跨夜班也會列出，不屬於本月就略過
+      const startDate = e.start?.dateTime ? taipeiDate.format(new Date(e.start.dateTime)) : e.start?.date || '';
+      if (!startDate.startsWith(monthKey)) return;
+
+      // 推得日期：標記優先，否則從事件開始時間
+      const day = priv?.day ? Number(priv.day) : Number(startDate.slice(8));
+      out.push({ id: e.id, day, emp: priv?.emp || '', code: priv?.code || '', st: priv?.st || '', en: priv?.en || '', legacy: !isTagged });
+    });
+    pageToken = data.nextPageToken || '';
+  } while (pageToken);
+
+  return out;
+}
+
+async function deleteGoogleEvent(token, id) {
+  const res = await fetchRetry(
+    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(selectedCalendarId)}/events/${id}`,
+    { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }
+  );
+  if (!res.ok && res.status !== 410 && res.status !== 404) {
+    const e = await res.json().catch(() => ({}));
+    throw new Error(e.error?.message || `刪除行程失敗 (${res.status})`);
+  }
+}
+
+// 比對既有工具事件與目標班次，算出新增/修改/刪除/不變
+function diffEvents(existing, targets) {
+  const exByDay = new Map();
+  existing.forEach(e => {
+    // 同一天可能有舊版重複，保留第一筆、其餘標記為待刪
+    if (e.day && !exByDay.has(e.day)) exByDay.set(e.day, e);
+    else if (e.day) exByDay.set('dup_' + e.id, e);
+  });
+  const add = [], modify = [], unchanged = [];
+  const usedIds = new Set();
+
+  targets.forEach(ev => {
+    const cur = exByDay.get(ev.date);
+    if (!cur) { add.push(ev); return; }
+    usedIds.add(cur.id);
+    const same = !cur.legacy && cur.code === ev.code && cur.st === ev.rawStart && cur.en === ev.rawEnd;
+    if (same) unchanged.push(ev);
+    else modify.push({ ev, id: cur.id, old: cur });
+  });
+
+  // 既有工具事件中，未對應到任何目標班次者 → 刪除（含當天已改休假/空白、舊版重複）
+  const del = existing.filter(e => !usedIds.has(e.id));
+  return { add, modify, del, unchanged };
+}
+
+function isoFromIcal(s) {
+  // '20250501T093000' → '2025-05-01T09:30:00'
+  return `${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6,8)}T${s.slice(9,11)}:${s.slice(11,13)}:00`;
+}
+
+function eventBody(ev) {
+  return {
+    summary: ev.label,
+    description: `班別代碼：${ev.code}`,
+    start: { dateTime: isoFromIcal(ev.startStr), timeZone: 'Asia/Taipei' },
+    end:   { dateTime: isoFromIcal(ev.endStr),   timeZone: 'Asia/Taipei' },
+    extendedProperties: { private: {
+      shiftSync: SHIFT_TAG, emp: S.empName, day: String(ev.date),
+      code: ev.code, st: ev.rawStart, en: ev.rawEnd,
+    } },
+  };
+}
+
+async function createGoogleEvent(token, ev) {
+  const res = await fetchRetry(
+    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(selectedCalendarId)}/events`,
+    {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(eventBody(ev)),
+    }
+  );
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({}));
+    throw new Error(e.error?.message || `建立行程失敗 (${res.status})`);
+  }
+}
+
+async function updateGoogleEvent(token, id, ev) {
+  const res = await fetchRetry(
+    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(selectedCalendarId)}/events/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(eventBody(ev)),
+    }
+  );
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({}));
+    throw new Error(e.error?.message || `更新行程失敗 (${res.status})`);
+  }
+}
+
+// fetch 包裝：對 429 / 5xx 指數退避重試，避免暫時性錯誤造成半套同步
+async function fetchRetry(url, opts, tries = 4) {
+  let delay = 600;
+  for (let i = 0; i < tries; i++) {
+    let res;
+    try {
+      res = await fetch(url, opts);
+    } catch (netErr) {
+      if (i === tries - 1) throw netErr;
+      await new Promise(r => setTimeout(r, delay)); delay *= 2; continue;
+    }
+    if ((res.status === 429 || res.status >= 500) && i < tries - 1) {
+      await new Promise(r => setTimeout(r, delay)); delay *= 2; continue;
+    }
+    return res;
+  }
+}
+
+async function syncToGoogle() {
+  if (S.unknownCodes?.length) { goToStep(2); return; }
+  const events = buildEvents();
+  if (!events.length) { toast('這個月沒有可以同步的班次', 'error'); return; }
+
+  const btn = document.getElementById('syncBtn');
+  btn.disabled = true;
+  btn.textContent = '等待 Google 授權…';
+  try {
+    const token = await getToken();
+    btn.textContent = '正在載入日曆…';
+    const calendars = await fetchCalendarList(token);
+    if (!calendars.length) throw new Error('這個 Google 帳號沒有可以寫入的日曆。');
+    pendingSyncData = { token, events };
+    showCalendarPicker(calendars);
+  } catch (err) {
+    showSyncError(err);
+  }
+}
+
+async function fetchCalendarList(token) {
+  const res = await fetch(
+    'https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=50',
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({}));
+    throw new Error(e.error?.message || '無法載入行事曆清單');
+  }
+  const data = await res.json();
+  return (data.items || []).filter(c => c.accessRole === 'owner' || c.accessRole === 'writer');
+}
+
+function showCalendarPicker(calendars) {
+  const select = document.getElementById('calendarSelect');
+  select.innerHTML = '';
+  calendars.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c.id;
+    opt.textContent = c.summary + (c.primary ? '（主要）' : '');
+    if (c.id === selectedCalendarId) opt.selected = true;
+    else if (!selectedCalendarId && c.primary) opt.selected = true;
+    select.appendChild(opt);
+  });
+  showSyncPanel('syncPicker');
+}
+
+async function confirmCalendarAndSync() {
+  if (!pendingSyncData) return;
+  const { token, events } = pendingSyncData;
+  pendingSyncData = null;
+
+  const select = document.getElementById('calendarSelect');
+  selectedCalendarId = select.value;
+  localStorage.setItem('sched_calendar_id', selectedCalendarId);
+  const calName = select.options[select.selectedIndex]?.text || selectedCalendarId;
+
+  showSyncPanel('syncProgress');
+  try {
+    logLine('scan', '正在比對日曆上的班次…');
+    const existing = await listToolEvents(token);
+    const diff = diffEvents(existing, events);
+    if (!diff.add.length && !diff.modify.length && !diff.del.length) {
+      document.getElementById('syncDoneMsg').textContent = `「${calName}」上 ${S.month} 月的班次已經是最新的，不用更新。`;
+      showSyncPanel('syncDone');
+      return;
+    }
+    pendingDiff = { token, diff, calName };
+    renderDiff(diff);
+    showSyncPanel('syncSummary');
+  } catch (err) {
+    showSyncError(err);
+  }
+}
+
+function renderDiff(diff) {
+  document.getElementById('summaryStats').textContent =
+    `新增 ${diff.add.length}、修改 ${diff.modify.length}、刪除 ${diff.del.length}，${diff.unchanged.length} 天不變`;
+  const was = e => e.code ? `${e.code} ${e.st}–${e.en}` : '舊版行程';
+  const now = ev => `${ev.code} ${ev.startDisplay}–${ev.endDisplay}`;
+  const rows = [
+    ...diff.add.map(ev => ({ day: ev.date, kind: '新增', text: now(ev) })),
+    ...diff.modify.map(({ ev, old }) => ({ day: ev.date, kind: '修改', text: `${was(old)} 改為 ${now(ev)}` })),
+    ...diff.del.map(e => ({ day: e.day || 0, kind: '刪除', text: was(e) })),
+  ].sort((a, b) => a.day - b.day);
+  document.getElementById('summaryList').innerHTML = rows.map(row =>
+    `<li class="${row.kind === '刪除' ? 'removed' : ''}"><b>${row.kind}</b><span>${S.month}/${row.day || '？'}</span><span>${escapeHtml(row.text)}</span></li>`).join('');
+
+  const others = [...new Set([...diff.modify.map(m => m.old), ...diff.del].map(e => e.emp).filter(emp => emp && emp !== S.empName))];
+  const warn = document.getElementById('summaryWarn');
+  warn.textContent = others.length ? `日曆上有以「${others.join('、')}」名義建立的班次，也會被修改或刪除。如果那是別人的班，請取消並改選其他日曆。` : '';
+  warn.classList.toggle('hidden', !others.length);
+}
+
+async function applyDiff() {
+  if (!pendingDiff) return;
+  const { token, diff, calName } = pendingDiff;
+  pendingDiff = null;
+  showSyncPanel('syncProgress');
+
+  const total = diff.add.length + diff.modify.length + diff.del.length;
+  const writes = diff.add.length + diff.modify.length;
+  let done = 0;
+  const tick = () => {
+    done++;
+    document.getElementById('syncFill').style.width = `${Math.round(done / total * 100)}%`;
+  };
+
+  try {
+    // 先新增／修改（成功後才刪除，避免中途失敗留下空窗）
+    logLine('scan', `正在更新「${calName}」`);
+    for (const ev of diff.add) { await createGoogleEvent(token, ev); tick(); logLine('write', `已寫入 ${done} / ${writes} 個班次`); }
+    for (const m of diff.modify) { await updateGoogleEvent(token, m.id, m.ev); tick(); logLine('write', `已寫入 ${done} / ${writes} 個班次`); }
+    for (const e of diff.del) { await deleteGoogleEvent(token, e.id); tick(); logLine('del', `已刪除 ${done - writes} / ${diff.del.length} 個舊班次`); }
+    document.getElementById('syncDoneMsg').textContent =
+      `${S.month} 月班表已同步到「${calName}」：新增 ${diff.add.length}、修改 ${diff.modify.length}、刪除 ${diff.del.length}。`;
+    showSyncPanel('syncDone');
+    clearDraft();
+  } catch (err) {
+    showSyncError(err, done ? ` 已完成 ${done} / ${total} 筆，再試一次會從沒完成的地方接續。` : '');
+  }
+}
+
+// ── .ics 備援：OAuth 無法使用時可下載匯入任何日曆 ──
+function downloadIcs() {
+  if (S.unknownCodes?.length) {
+    toast(`請先設定 ${S.unknownCodes.join('、')} 的時間`, 'error');
+    goToStep(2);
+    return;
+  }
+  const events = buildEvents();
+  if (!events.length) { toast('這個月沒有可以匯出的班次', 'error'); return; }
+
+  const dtstamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  const esc = s => String(s).replace(/([,;\\])/g, '\\$1').replace(/\r?\n/g, '\\n');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//elis-schedule//TW', 'CALSCALE:GREGORIAN',
+    'BEGIN:VTIMEZONE', 'TZID:Asia/Taipei', 'BEGIN:STANDARD', 'DTSTART:19700101T000000',
+    'TZOFFSETFROM:+0800', 'TZOFFSETTO:+0800', 'TZNAME:CST', 'END:STANDARD', 'END:VTIMEZONE'];
+  events.forEach(ev => {
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:${SHIFT_TAG}-${S.year}${pad(S.month)}${pad(ev.date)}-${ev.code}@local`,
+      `DTSTAMP:${dtstamp}`,
+      `DTSTART;TZID=Asia/Taipei:${ev.startStr}`,
+      `DTEND;TZID=Asia/Taipei:${ev.endStr}`,
+      `SUMMARY:${esc(ev.label)}`,
+      `DESCRIPTION:${esc('班別代碼：' + ev.code)}`,
+      'END:VEVENT'
+    );
+  });
+  lines.push('END:VCALENDAR');
+
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `班表_${S.empName}_${S.year}${pad(S.month)}.ics`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000); // 太早釋放會讓 iPhone 下載失敗
+  toast('.ics 檔已下載，打開就能匯入日曆');
+}
+
+// ═══════════════════════════════════════════════
+//  UTILS
+// ═══════════════════════════════════════════════
+function pad(n) { return String(n).padStart(2, '0'); }
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
+function fmtDt(y, mo, d, h, m) { return `${y}${pad(mo)}${pad(d)}T${pad(h)}${pad(m)}00`; }
+
+
+function toggleKeyVis() {
+  const inp = document.getElementById('geminiKey');
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+}
+
+function clearKey() {
+  localStorage.removeItem('sched_gemini_key');
+  document.getElementById('geminiKey').value = '';
+  updateProfileSummary();
+  toast('已清除本裝置的 API 金鑰', 'success');
+}
+
+// ═══════════════════════════════════════════════
+//  SHIFT PRESET EDITOR
+// ═══════════════════════════════════════════════
+function renderShiftEditor() {
+  const wrap = document.getElementById('shiftRows');
+  wrap.innerHTML = '';
+  Object.keys(SHIFT_PRESETS).forEach(code => wrap.appendChild(makeShiftRow(code, SHIFT_PRESETS[code])));
+}
+
+function makeShiftRow(code, cfg) {
+  cfg = cfg || { label: '', start: '', end: '', skip: false };
+  const row = document.createElement('div');
+  row.className = 'shift-row';
+
+  const mkField = (labelText, cls, type, value, ph, maxlen) => {
+    const f = document.createElement('label'); f.className = cls;
+    const s = document.createElement('small'); s.textContent = labelText;
+    const i = document.createElement('input'); i.type = type; i.value = value || '';
+    if (ph) i.placeholder = ph; if (maxlen) i.maxLength = maxlen;
+    i.className = 'sf-' + cls;
+    f.appendChild(s); f.appendChild(i); return f;
+  };
+
+  row.appendChild(mkField('代碼', 'code', 'text', code, 'M', 6));
+  row.appendChild(mkField('顯示名稱', 'label', 'text', cfg.label, code));
+  const times = document.createElement('div'); times.className = 'times';
+  times.append(mkField('上班', 'start', 'time', cfg.start), mkField('下班', 'end', 'time', cfg.end));
+  row.appendChild(times);
+
+  const sk = document.createElement('label'); sk.className = 'skipwrap';
+  const skcb = document.createElement('input'); skcb.type = 'checkbox'; skcb.className = 'sf-skip'; skcb.checked = !!cfg.skip;
+  sk.append(skcb, '休假');
+
+  const del = document.createElement('button'); del.className = 'link-btn danger'; del.type = 'button';
+  del.textContent = '刪除'; del.onclick = () => row.remove();
+  const foot = document.createElement('div'); foot.className = 'foot';
+  foot.append(sk, del);
+  row.appendChild(foot);
+  return row;
+}
+
+function addShiftRow() {
+  const row = makeShiftRow('', null);
+  document.getElementById('shiftRows').appendChild(row);
+  row.querySelector('.sf-code').focus();
+}
+
+function savePresets(presets) {
+  try { localStorage.setItem('sched_shift_presets', JSON.stringify(presets)); }
+  catch (err) { toast('瀏覽器無法儲存設定，這次關閉後會失效', 'error'); }
+  SHIFT_PRESETS = presets;
+  updateProfileSummary();
+  if (S.schedule.length) renderScheduleView();
+}
+
+function saveShiftPresets() {
+  const out = {};
+  for (const row of document.querySelectorAll('#shiftRows .shift-row')) {
+    const code = row.querySelector('.sf-code').value.trim().toUpperCase();
+    if (!code) continue;
+    if (out[code]) { toast(`代碼重複：${code}`, 'error'); return; }
+    const skip = row.querySelector('.sf-skip').checked;
+    const start = row.querySelector('.sf-start').value;
+    const end = row.querySelector('.sf-end').value;
+    if (!skip && (!start || !end)) { toast(`${code} 要填上下班時間，或勾選休假`, 'error'); return; }
+    out[code] = { label: row.querySelector('.sf-label').value.trim() || code, start: skip ? '' : start, end: skip ? '' : end, skip };
+  }
+  if (!Object.keys(out).length) { toast('至少要留一個班別', 'error'); return; }
+  savePresets(out);
+  closeSheet('shiftSettings');
+  toast('班別時間已儲存');
+}
+
+function resetShiftPresets() {
+  localStorage.removeItem('sched_shift_presets');
+  SHIFT_PRESETS = loadPresets();
+  updateProfileSummary();
+  renderShiftEditor();
+  if (S.schedule.length) renderScheduleView();
+  toast('已回復預設班別');
+}
+
+
+// ═══════════════════════════════════════════════
+//  DRAFT (未完成草稿恢復)
+// ═══════════════════════════════════════════════
+function openDraftDB() {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  if (!draftDBPromise) draftDBPromise = new Promise((resolve, reject) => {
+    const request = indexedDB.open('elis-personal-schedule', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('drafts');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  return draftDBPromise;
+}
+
+async function draftImageOperation(mode, value) {
+  const db = await openDraftDB();
+  if (!db) return null;
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('drafts', mode === 'get' ? 'readonly' : 'readwrite');
+    const store = tx.objectStore('drafts');
+    const request = mode === 'get' ? store.get('current') : mode === 'delete' ? store.delete('current') : store.put(value, 'current');
+    tx.oncomplete = () => resolve(request.result || null);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+function saveDraft() {
+  const draft = {
+    empName:S.empName, year:S.year, month:S.month,
+    schedule:S.schedule, reviewDates:S.reviewDates, imageMime:S.imageMime, ts:Date.now(),
+  };
+  try {
+    localStorage.setItem('sched_draft', JSON.stringify(draft));
+  } catch (e) { /* localStorage 滿或無法用時忽略 */ }
+  // Store only the latest image on this device; API keys are never included.
+  const snapshot = { ...draft, imageDataUrl:S.imageDataUrl, cropSource:S.cropSource, strip:S.strip };
+  draftWriteQueue = draftWriteQueue.catch(() => {}).then(() => draftImageOperation('put', snapshot));
+  draftWriteQueue.catch(() => {});
+}
+
+function clearDraft() {
+  localStorage.removeItem('sched_draft');
+  S.draftImage = null;
+  draftWriteQueue = draftWriteQueue.catch(() => {}).then(() => draftImageOperation('delete'));
+  draftWriteQueue.catch(() => {});
+}
+
+// 開頁時若有未完成草稿，顯示恢復橫幅（不自動套用）
+async function checkDraft() {
+  let d;
+  try { d = JSON.parse(localStorage.getItem('sched_draft') || 'null'); } catch (e) { return; }
+  try {
+    const image = await draftImageOperation('get');
+    if (d && image?.ts === d.ts) S.draftImage = image;
+  } catch (err) { /* Browsers without persistent storage still support image selection. */ }
+  if (!d || (!d.schedule?.length && !S.draftImage?.imageDataUrl)) return;
+  const b = document.getElementById('restoreBanner');
+  document.getElementById('restoreMsg').textContent =
+    `上次 ${d.year} 年 ${d.month} 月的班表還沒完成。`;
+  b.classList.remove('hidden');
+}
+
+function resumeDraft() {
+  let d;
+  try { d = JSON.parse(localStorage.getItem('sched_draft') || 'null'); } catch (e) { return; }
+  if (!d) return;
+  S.empName = d.empName || S.empName;
+  S.year = d.year || S.year;
+  S.month = d.month || S.month;
+  S.schedule = d.schedule || [];
+  S.reviewDates = d.reviewDates || [];
+  S.selectedRow = null;
+  S.manual = null;
+  S.strip = S.draftImage?.strip || null;
+  S.employeeLabel = S.empName;
+  if (S.draftImage?.imageDataUrl) {
+    const url = S.draftImage.imageDataUrl;
+    S.cropSource = S.draftImage.cropSource || url;
+    S.imageMime = S.draftImage.imageMime;
+    S.imageBase64 = url.split(',')[1];
+    showPreview(url);
+  }
+  document.getElementById('selYear').value = S.year;
+  document.getElementById('selMonth').value = S.month;
+  document.getElementById('empName').value = S.empName;
+  updateProfileSummary();
+  document.getElementById('restoreBanner').classList.add('hidden');
+  if (S.schedule.length) {
+    goToStep(2);
+    renderScheduleView();
+  } else {
+    goToStep(1);
+    toast('已恢復班表圖片，可直接重新辨識', 'success');
+  }
+}
+
+function dismissDraft() {
+  clearDraft();
+  document.getElementById('restoreBanner').classList.add('hidden');
+}
+
+function toast(msg, type = '') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  // 重新開啟 popover，讓訊息疊在已開啟的視窗上面
+  if (el.showPopover) { el.hidePopover(); el.showPopover(); }
+  el.className = 'toast show ' + type;
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), 3000);
+}
+</script>
+</body>
+</html>
