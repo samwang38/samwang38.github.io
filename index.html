@@ -78,7 +78,7 @@ a { color: var(--blue-text); }
 img { display: block; max-width: 100%; }
 ul, ol { list-style: none; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sr-only { position: absolute; width: 1px !important; height: 1px; min-height: 0 !important; padding: 0 !important; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .chevron { flex: none; width: 8px; height: 13px; fill: none; stroke: var(--label-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
 
 /* ── Password screen ── */
@@ -540,7 +540,7 @@ footer { padding: 36px 20px calc(28px + env(safe-area-inset-bottom, 0px)); text-
 </section>
 
 </main>
-<footer><span class="ver-badge">v2.1.0</span></footer>
+<footer><span class="ver-badge">v2.1.1</span></footer>
 </div>
 
 <!-- ═════ 設定 ═════ -->
@@ -603,7 +603,7 @@ footer { padding: 36px 20px calc(28px + env(safe-area-inset-bottom, 0px)); text-
 </dialog>
 <div class="toast" id="toast" role="status" popover="manual"></div>
 
-<script src="./schedule-crop.js?v=2.1.0"></script>
+<script src="./schedule-crop.js?v=2.1.1"></script>
 <script>
 // ═══════════════════════════════════════════════
 //  CONFIG
