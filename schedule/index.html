@@ -540,7 +540,7 @@ footer { padding: 36px 20px calc(28px + env(safe-area-inset-bottom, 0px)); text-
 </section>
 
 </main>
-<footer><span class="ver-badge">v2.1.1</span></footer>
+<footer><span class="ver-badge">v2.2.0</span></footer>
 </div>
 
 <!-- ═════ 設定 ═════ -->
@@ -579,7 +579,7 @@ footer { padding: 36px 20px calc(28px + env(safe-area-inset-bottom, 0px)); text-
     <h2 id="shiftTitle">班別時間</h2>
     <button class="link-btn strong" type="button" onclick="saveShiftPresets()">完成</button>
   </div>
-  <p class="note" style="margin:4px 16px 0">標為休假的代碼不會加進行事曆。</p>
+  <p class="note" style="margin:4px 16px 0">標為休假的代碼不會加進行事曆。修改會存到伺服器，其他裝置打開網站時會自動更新。</p>
   <div class="group" id="shiftRows"></div>
   <div class="group">
     <button class="row action" type="button" onclick="addShiftRow()">新增班別</button>
@@ -603,7 +603,7 @@ footer { padding: 36px 20px calc(28px + env(safe-area-inset-bottom, 0px)); text-
 </dialog>
 <div class="toast" id="toast" role="status" popover="manual"></div>
 
-<script src="./schedule-crop.js?v=2.1.1"></script>
+<script src="./schedule-crop.js?v=2.2.0"></script>
 <script>
 // ═══════════════════════════════════════════════
 //  CONFIG
@@ -656,15 +656,44 @@ const DEFAULT_SHIFT_PRESETS = {
   'SL':  { label: '病假',    start: '',      end: '',      skip: true  },
 };
 
-// 使用者自訂班別時間存於 localStorage，載入時與預設合併（自訂覆蓋預設、可新增/刪除）
+// 只儲存和預設不同的班別；null 代表刪掉了這個預設代碼。
+const SHIFT_CHANGES = 'sched_shift_changes';
+const SHIFT_SYNC = 'sched_shift_sync'; // { base, at }：上次和伺服器一致時的變動，以及那個版本的時間
+const readJson = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } };
+const shiftKey = cfg => cfg ? JSON.stringify([cfg.label, cfg.start, cfg.end, !!cfg.skip]) : String(cfg);
+const sameChanges = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].every(code => shiftKey(a[code]) === shiftKey(b[code]));
+
+function shiftChanges(presets) {
+  const changes = {};
+  for (const [code, { label, start, end, skip }] of Object.entries(presets)) {
+    const cfg = { label: label || code, start: start || '', end: end || '', skip: !!skip || !start || !end };
+    if (shiftKey(cfg) !== shiftKey(DEFAULT_SHIFT_PRESETS[code])) changes[code] = cfg;
+  }
+  for (const code of Object.keys(DEFAULT_SHIFT_PRESETS)) if (!presets[code]) changes[code] = null;
+  return changes;
+}
+
+function withShiftChanges(changes) {
+  const presets = { ...DEFAULT_SHIFT_PRESETS, ...changes };
+  for (const code of Object.keys(presets)) if (!presets[code]) delete presets[code];
+  return presets;
+}
+
 function loadPresets() {
-  try {
-    const saved = JSON.parse(localStorage.getItem('sched_shift_presets') || 'null');
-    if (saved && typeof saved === 'object') return saved;
-  } catch (e) { /* ignore */ }
-  return JSON.parse(JSON.stringify(DEFAULT_SHIFT_PRESETS));
+  const older = readJson('sched_shift_presets'); // v2.1 以前存的是整份班別
+  if (older) {
+    const changes = shiftChanges(older);
+    try {
+      localStorage.setItem(SHIFT_CHANGES, JSON.stringify(changes));
+      localStorage.removeItem('sched_shift_presets');
+    } catch (e) { /* 無法儲存時，這次仍使用舊設定 */ }
+    return withShiftChanges(changes);
+  }
+  return withShiftChanges(readJson(SHIFT_CHANGES) || {});
 }
 let SHIFT_PRESETS = loadPresets();
+let shiftSyncQueue = Promise.resolve();
+let shiftSyncedAt = 0;
 
 // ═══════════════════════════════════════════════
 //  STATE
@@ -698,6 +727,12 @@ const S = {
   document.getElementById('lockGroup').hidden = !HOSTED_SONNET_ENDPOINT;
   document.getElementById('personalSettings').addEventListener('close', restoreSettings);
   showLockState();
+  syncShifts();
+  // 主畫面 App 常常好幾天不重新載入，回到畫面時再對一次
+  document.addEventListener('visibilitychange', () => {
+    const busy = S.extracting || document.getElementById('s3').classList.contains('active');
+    if (document.visibilityState === 'visible' && !busy && Date.now() - shiftSyncedAt > 60000) syncShifts();
+  });
 
   // Populate year
   const yr = document.getElementById('selYear');
@@ -787,7 +822,7 @@ function showLockState() {
 function lockSite(message = '') {
   localStorage.removeItem(SONNET_ACCESS);
   accessCode = '';
-  if (document.getElementById('personalSettings').open) closeSheet('personalSettings');
+  for (const id of ['personalSettings', 'shiftSettings', 'daySheet']) if (document.getElementById(id).open) closeSheet(id);
   document.getElementById('gatePassword').value = '';
   document.getElementById('gateError').textContent = message;
   showLockState();
@@ -830,6 +865,7 @@ async function unlock(event) {
   try { localStorage.setItem(SONNET_ACCESS, code); } catch (err) { /* 無法儲存時，這次仍可使用 */ }
   input.value = '';
   showLockState();
+  syncShifts();
 }
 
 // ═══════════════════════════════════════════════
@@ -2039,12 +2075,59 @@ function addShiftRow() {
   row.querySelector('.sf-code').focus();
 }
 
-function savePresets(presets) {
-  try { localStorage.setItem('sched_shift_presets', JSON.stringify(presets)); }
-  catch (err) { toast('瀏覽器無法儲存設定，這次關閉後會失效', 'error'); }
+function applyPresets(presets) {
   SHIFT_PRESETS = presets;
+  try {
+    localStorage.setItem(SHIFT_CHANGES, JSON.stringify(shiftChanges(presets)));
+  } catch (err) { toast('瀏覽器無法儲存設定，這次關閉後會失效', 'error'); }
   updateProfileSummary();
-  if (S.schedule.length) renderScheduleView();
+  if (S.schedule.length && !S.extracting) renderScheduleView();
+}
+
+function savePresets(presets) {
+  applyPresets(presets);
+  syncShifts().then(saved => {
+    if (!saved) toast('已存在這台裝置，下次打開時會自動補存到伺服器', 'error');
+  });
+}
+
+// ── 班別變動存在伺服器，每台裝置共用 ──
+function syncShifts() {
+  shiftSyncQueue = shiftSyncQueue.then(runShiftSync).catch(() => false);
+  return shiftSyncQueue;
+}
+
+async function callShifts(method, body) {
+  const headers = { Authorization: `Bearer ${accessCode}` };
+  if (body) headers['Content-Type'] = 'application/json';
+  const response = await fetch(HOSTED_SONNET_ENDPOINT.replace(/sonnet$/, 'shifts'), {
+    method, headers, body: body && JSON.stringify(body), signal: AbortSignal.timeout(15000),
+  });
+  if (response.status === 401) lockSite('密碼已經更換，請輸入新密碼。');
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+
+// 三方合併：這台裝置改過的代碼以這台為準，其餘以伺服器為準，兩台裝置各自的修改不會互相蓋掉。
+async function runShiftSync() {
+  if (!HOSTED_SONNET_ENDPOINT || isLocked()) return true;
+  const { base, at } = readJson(SHIFT_SYNC) || { base: {}, at: 0 };
+  let server = await callShifts('GET');
+  if (server.updatedAt < at) server = { changes: base, updatedAt: at }; // 伺服器的舊版快取，略過
+  const local = shiftChanges(SHIFT_PRESETS);
+  const next = {};
+  for (const code of new Set([...Object.keys(local), ...Object.keys(server.changes)])) {
+    const pick = shiftKey(local[code]) === shiftKey(base[code]) ? server.changes[code] : local[code];
+    if (pick !== undefined) next[code] = pick;
+  }
+  if (!sameChanges(next, local)) {
+    if (document.getElementById('shiftSettings').open) return true; // 正在編輯，先不動畫面，下次再合併
+    applyPresets(withShiftChanges(next));
+  }
+  if (!sameChanges(next, server.changes)) server = await callShifts('PUT', { changes: next });
+  localStorage.setItem(SHIFT_SYNC, JSON.stringify({ base: next, at: server.updatedAt }));
+  shiftSyncedAt = Date.now();
+  return true;
 }
 
 function saveShiftPresets() {
@@ -2066,11 +2149,8 @@ function saveShiftPresets() {
 }
 
 function resetShiftPresets() {
-  localStorage.removeItem('sched_shift_presets');
-  SHIFT_PRESETS = loadPresets();
-  updateProfileSummary();
+  savePresets(withShiftChanges({}));
   renderShiftEditor();
-  if (S.schedule.length) renderScheduleView();
   toast('已回復預設班別');
 }
 
